@@ -1,0 +1,198 @@
+"""Kiểm tra parser và HTTP adapter bằng giả lập; không gọi LLM thật."""
+
+import asyncio
+import io
+import json
+import re
+import unittest
+from dataclasses import replace
+from pathlib import Path
+from unittest.mock import patch
+from urllib.error import HTTPError
+
+from app.clients.llm import (
+    ChatCompletionsClient,
+    ChatMessage,
+    LLMConfigurationError,
+    LLMConnectionError,
+    LLMResponseError,
+    create_llm_client,
+)
+from app.config import Settings
+from app.services.requirement_parser import RequirementParser, RequirementParsingError
+
+
+def requirements_data():
+    return {
+        "goal": "Lập báo cáo doanh thu",
+        "tasks": [{"id": "read", "description": "Đọc doanh thu CRM", "required": True,
+                   "required_capabilities": ["crm.revenue.read"]}],
+        "runtime_inputs": [{"key": "period", "description": "Khoảng thời gian báo cáo", "required": True}],
+        "expected_output": "Báo cáo doanh thu",
+        "constraints": ["Không sửa dữ liệu CRM"],
+        "missing_information": [{"task_id": "read", "field": "crm_system",
+                                 "reason": "Chưa xác định CRM", "question": "Bạn muốn dùng CRM nào?"}],
+    }
+
+
+class FakeClient:
+    def __init__(self, *responses):
+        self.responses = iter(responses)
+        self.calls = []
+
+    async def generate(self, messages):
+        self.calls.append(list(messages))
+        return next(self.responses)
+
+
+class ParserTests(unittest.IsolatedAsyncioTestCase):
+    async def test_valid_response_preserves_runtime_inputs_and_clarification(self):
+        client = FakeClient(json.dumps(requirements_data()))
+        result = await RequirementParser(client=client).parse("Tạo agent báo cáo")
+        self.assertEqual(result.runtime_inputs[0].key, "period")
+        self.assertEqual(result.missing_information[0].field, "crm_system")
+        self.assertNotIn("missing_capabilities", result.model_dump())
+        self.assertNotIn("{{schema}}", client.calls[0][0].content)
+
+    async def test_shared_system_and_stage_prompt_are_sent_as_system_message(self):
+        prompt = "Yêu cầu gốc cần được giữ riêng"
+        client = FakeClient(json.dumps(requirements_data()))
+        await RequirementParser(client=client).parse(prompt)
+        messages = client.calls[0]
+        self.assertEqual(messages[0].role, "system")
+        self.assertIn("Listing 9", messages[0].content)
+        self.assertIn("GIAI ĐOẠN: PHÂN TÍCH YÊU CẦU", messages[0].content)
+        self.assertIn('"ParsedRequirements"', messages[0].content)
+        self.assertEqual(messages[1].role, "user")
+        self.assertEqual(json.loads(messages[1].content), {"prompt": prompt})
+
+    def test_requirement_prompt_examples_match_current_schema(self):
+        path = Path(__file__).resolve().parents[1] / "app" / "prompts" / "requirements.md"
+        examples = re.findall(r"```json\n(.*?)\n```", path.read_text(encoding="utf-8"), flags=re.S)
+        self.assertEqual(len(examples), 2)
+        parsed = [RequirementParser._parse_content(example) for example in examples]
+        self.assertTrue(parsed[0].missing_information)
+        self.assertFalse(parsed[1].missing_information)
+        self.assertTrue(parsed[1].runtime_inputs)
+
+    async def test_invalid_json_is_repaired_with_original_request(self):
+        client = FakeClient("not JSON", json.dumps(requirements_data()))
+        await RequirementParser(client=client).parse("Original request")
+        self.assertEqual(len(client.calls), 2)
+        self.assertEqual(client.calls[1][1], client.calls[0][1])
+        self.assertEqual(client.calls[1][-2].role, "assistant")
+
+    async def test_semantic_validation_error_triggers_repair(self):
+        invalid = requirements_data()
+        invalid["missing_information"][0]["task_id"] = "unknown"
+        client = FakeClient(json.dumps(invalid), json.dumps(requirements_data()))
+        await RequirementParser(client=client).parse("Demo")
+        errors = json.loads(client.calls[1][-1].content.split("Lỗi: ", 1)[1])
+        self.assertIn("unknown", errors[0]["message"])
+
+    async def test_repair_budget_is_bounded(self):
+        client = FakeClient("bad", "bad", "bad")
+        with self.assertRaises(RequirementParsingError):
+            await RequirementParser(client=client).parse("Demo")
+        self.assertEqual(len(client.calls), 3)
+
+    async def test_network_failure_is_not_a_business_result_or_repair(self):
+        class BrokenClient:
+            async def generate(self, messages):
+                raise LLMConnectionError("Unavailable")
+
+        with self.assertRaises(LLMConnectionError):
+            await RequirementParser(client=BrokenClient()).parse("Demo")
+
+    async def test_total_timeout(self):
+        class SlowClient:
+            async def generate(self, messages):
+                await asyncio.Event().wait()
+
+        with self.assertRaises(RequirementParsingError):
+            await RequirementParser(client=SlowClient(), settings=Settings(parser_timeout_seconds=0.01)).parse("Demo")
+
+    def test_forbidden_fields_and_wrong_types_are_rejected(self):
+        for change in [
+            {"missing_capabilities": []},
+            {"goal": "   "},
+            {"tasks": [{**requirements_data()["tasks"][0], "required": "true"}]},
+            {"tasks": [{**requirements_data()["tasks"][0], "tool_id": "invented"}]},
+            {"tasks": [{**requirements_data()["tasks"][0], "required_capabilities": [""]}]},
+        ]:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                RequirementParser._parse_content(json.dumps({**requirements_data(), **change}))
+
+    def test_duplicate_json_keys_are_rejected(self):
+        with self.assertRaises(ValueError):
+            RequirementParser._parse_content('{"goal":"a","goal":"b"}')
+
+    def test_code_fence_is_accepted_but_extra_prose_is_rejected(self):
+        content = json.dumps(requirements_data())
+        RequirementParser._parse_content(f"```json\n{content}\n```")
+        with self.assertRaises(ValueError):
+            RequirementParser._parse_content("Explanation: " + content)
+
+
+class ClientTests(unittest.IsolatedAsyncioTestCase):
+    def settings(self):
+        return Settings(llm_api_style="chat_completions", llm_endpoint="http://localhost:9000/chat",
+                        llm_model="chosen-later", llm_api_key="test-secret", llm_max_retries=0)
+
+    def test_unconfigured_client_does_not_choose_provider(self):
+        with self.assertRaises(LLMConfigurationError):
+            create_llm_client(Settings())
+        self.assertNotIn("test-secret", repr(self.settings()))
+
+    async def test_http_payload_and_content_extraction(self):
+        raw = json.dumps({"choices": [{"message": {"content": "{}"}, "finish_reason": "stop"}]}).encode()
+        client = ChatCompletionsClient(self.settings())
+        with patch("app.clients.llm.build_opener") as factory:
+            factory.return_value.open.return_value.__enter__.return_value.read.return_value = raw
+            result = await client.generate([ChatMessage("user", "Hello")])
+            request = factory.return_value.open.call_args.args[0]
+            payload = json.loads(request.data)
+            self.assertEqual(payload["model"], "chosen-later")
+            self.assertEqual(payload["messages"][0]["content"], "Hello")
+            self.assertNotIn("response_format", payload)
+            self.assertEqual(request.get_header("Authorization"), "Bearer test-secret")
+            self.assertEqual(result, "{}")
+
+    async def test_auth_error_is_not_retried_or_leaked(self):
+        client = ChatCompletionsClient(replace(self.settings(), llm_max_retries=1))
+        error = HTTPError("http://localhost", 401, "test-secret", {}, io.BytesIO(b"test-secret"))
+        with patch("app.clients.llm.build_opener") as factory:
+            factory.return_value.open.side_effect = error
+            with self.assertRaises(LLMConnectionError) as caught:
+                await client.generate([ChatMessage("user", "Hello")])
+            self.assertFalse(caught.exception.retryable)
+            self.assertNotIn("test-secret", str(caught.exception))
+            self.assertEqual(factory.return_value.open.call_count, 1)
+
+    async def test_retryable_error_then_success(self):
+        client = ChatCompletionsClient(replace(self.settings(), llm_max_retries=1))
+        with patch.object(client, "_send", side_effect=[LLMConnectionError("retry", retryable=True), "{}"]), patch("app.clients.llm.asyncio.sleep"):
+            self.assertEqual(await client.generate([ChatMessage("user", "Hello")]), "{}")
+
+    async def test_incomplete_or_malformed_provider_response(self):
+        for data in [{"choices": [{"message": "invalid"}]},
+                     {"choices": [{"message": {"content": "partial"}, "finish_reason": "length"}]},
+                     {"choices": []}]:
+            with self.subTest(data=data), patch("app.clients.llm.build_opener") as factory:
+                factory.return_value.open.return_value.__enter__.return_value.read.return_value = json.dumps(data).encode()
+                with self.assertRaises(LLMResponseError):
+                    await ChatCompletionsClient(self.settings()).generate([ChatMessage("user", "Hello")])
+
+
+class ConfigTests(unittest.TestCase):
+    def test_environment_config(self):
+        with patch.dict("os.environ", {"PTA_LLM_API_STYLE": "chat_completions", "PTA_LLM_MODEL": "my-model", "PTA_LLM_JSON_MODE": "true"}, clear=True):
+            settings = Settings.from_env()
+            self.assertEqual(settings.llm_model, "my-model")
+            self.assertTrue(settings.llm_json_mode)
+
+    def test_invalid_settings(self):
+        for values in [{"llm_timeout_seconds": float("nan")}, {"parser_max_repairs": 4},
+                       {"max_tools": -1}, {"llm_endpoint": "https://user:secret@host/chat"}]:
+            with self.subTest(values=values), self.assertRaises(ValueError):
+                Settings(**values)

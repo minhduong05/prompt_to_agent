@@ -1,0 +1,49 @@
+from typing import Literal
+from pydantic import BaseModel, Field
+
+
+class KeyDescription(BaseModel):
+    key: str = Field(min_length=1)
+    description: str = Field(min_length=1)
+
+
+class AgentVariable(BaseModel):
+    """Biến nghiệp vụ; tên biến là khóa trong dictionary variables."""
+
+    description: str = Field(min_length=1)
+    value: str | int | float | bool | None
+
+
+class ToolReference(BaseModel):
+    """Tham chiếu tool đã tồn tại trong Tool Market."""
+
+    id: str = Field(min_length=1)
+    version: str = Field(min_length=1)
+    source: Literal["tool_market"] = "tool_market"
+    name: str = Field(min_length=1)
+    description: str = Field(min_length=1)
+    binding_ref: str = Field(min_length=1)
+
+
+class SkillReference(BaseModel):
+    """Tham chiếu skill đã tồn tại trong Skillhub."""
+
+    id: str = Field(min_length=1)
+    version: str = Field(min_length=1)
+    source: Literal["skillhub"] = "skillhub"
+    name: str = Field(min_length=1)
+    description: str = Field(min_length=1)
+    content_ref: str = Field(min_length=1)
+
+
+class AgentProfile(BaseModel):
+    """Nội dung cấu hình và các tài nguyên được chọn cho agent."""
+
+    name: str = Field(min_length=1)
+    description: str = Field(min_length=1)
+    instructions: str = Field(min_length=1)
+    tools: list[ToolReference] = Field(default_factory=list)
+    skills: list[SkillReference] = Field(default_factory=list)
+    agent_input: KeyDescription
+    agent_output: KeyDescription
+    variables: dict[str, AgentVariable] = Field(default_factory=dict)
