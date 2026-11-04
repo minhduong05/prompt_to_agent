@@ -3,6 +3,7 @@
 import asyncio
 import io
 import json
+import os
 import re
 import unittest
 from dataclasses import replace
@@ -20,6 +21,17 @@ from app.clients.llm import (
 )
 from app.config import Settings
 from app.services.requirement_parser import RequirementParser, RequirementParsingError
+
+
+def setUpModule():
+    # Không nạp key hoặc cấu hình cá nhân khi chạy unit test.
+    dotenv_patch = patch("app.config.load_dotenv", return_value=False)
+    dotenv_patch.start()
+    unittest.addModuleCleanup(dotenv_patch.stop)
+    clean_environment = {name: value for name, value in os.environ.items() if not name.startswith("PTA_")}
+    env_patch = patch.dict(os.environ, clean_environment, clear=True)
+    env_patch.start()
+    unittest.addModuleCleanup(env_patch.stop)
 
 
 def requirements_data():
@@ -185,6 +197,24 @@ class ClientTests(unittest.IsolatedAsyncioTestCase):
 
 
 class ConfigTests(unittest.TestCase):
+    def test_resource_counts_are_unlimited_by_default(self):
+        self.assertIsNone(Settings().max_tools)
+        self.assertIsNone(Settings().max_skills)
+        with patch.dict("os.environ", {}, clear=True):
+            self.assertIsNone(Settings.from_env().max_tools)
+            self.assertIsNone(Settings.from_env().max_skills)
+
+    def test_optional_resource_limits_from_environment(self):
+        for value in ("", "none", "unlimited"):
+            with self.subTest(value=value), patch.dict(
+                "os.environ", {"PTA_MAX_TOOLS": value, "PTA_MAX_SKILLS": value}, clear=True
+            ):
+                self.assertIsNone(Settings.from_env().max_tools)
+                self.assertIsNone(Settings.from_env().max_skills)
+        with patch.dict("os.environ", {"PTA_MAX_TOOLS": "0", "PTA_MAX_SKILLS": "25"}, clear=True):
+            self.assertEqual(Settings.from_env().max_tools, 0)
+            self.assertEqual(Settings.from_env().max_skills, 25)
+
     def test_environment_config(self):
         with patch.dict("os.environ", {"PTA_LLM_API_STYLE": "chat_completions", "PTA_LLM_MODEL": "my-model", "PTA_LLM_JSON_MODE": "true"}, clear=True):
             settings = Settings.from_env()

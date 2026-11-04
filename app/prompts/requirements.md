@@ -16,7 +16,8 @@ cho Builder. Nhận user message dạng {"prompt": "..."}.
   thể hiện rõ điều đó; không hạ yêu cầu bắt buộc để dễ đáp ứng.
 - required_capabilities là nhãn năng lực để tìm kiếm sau này, không phải
   bằng chứng năng lực đã tồn tại. Dùng nhãn rõ nghĩa như crm.revenue.read.
-- Không bịa ID tool, ID skill, phiên bản, endpoint hoặc quyền truy cập.
+- Tool/skill được định danh bằng nguồn và tên trong catalog, không có ID riêng.
+  Không bịa tên tool/skill, phiên bản, endpoint hoặc quyền truy cập.
 - Không tạo trường missing_capabilities và không kết luận unsupported.
   Chỉ bước tra cứu catalog sau này mới xác minh được tài nguyên có đáp ứng không.
 - runtime_inputs là dữ liệu nhận khi agent CHẠY: khoảng thời gian, tài liệu,

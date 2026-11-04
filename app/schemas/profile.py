@@ -15,25 +15,23 @@ class AgentVariable(BaseModel):
 
 
 class ToolReference(BaseModel):
-    """Tham chiếu tool đã tồn tại trong Tool Market."""
+    """Tham chiếu tool bằng nguồn và tên trong Tool Market."""
 
-    id: str = Field(min_length=1)
-    version: str = Field(min_length=1)
     source: Literal["tool_market"] = "tool_market"
     name: str = Field(min_length=1)
-    description: str = Field(min_length=1)
-    binding_ref: str = Field(min_length=1)
+    description: str | None = Field(default=None, min_length=1)
+    version: str | None = Field(default=None, min_length=1)
+    binding_ref: str | None = Field(default=None, min_length=1)
 
 
 class SkillReference(BaseModel):
-    """Tham chiếu skill đã tồn tại trong Skillhub."""
+    """Tham chiếu skill bằng nguồn và tên trong Skillhub."""
 
-    id: str = Field(min_length=1)
-    version: str = Field(min_length=1)
     source: Literal["skillhub"] = "skillhub"
     name: str = Field(min_length=1)
-    description: str = Field(min_length=1)
-    content_ref: str = Field(min_length=1)
+    description: str | None = Field(default=None, min_length=1)
+    version: str | None = Field(default=None, min_length=1)
+    content_ref: str | None = Field(default=None, min_length=1)
 
 
 class AgentProfile(BaseModel):

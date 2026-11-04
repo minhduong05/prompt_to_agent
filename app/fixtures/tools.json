@@ -1,0 +1,997 @@
+[
+  {
+    "source": "tool_market",
+    "name": "read_crm_revenue",
+    "description": "TOOL MẪU: đọc doanh thu CRM theo khoảng thời gian; chỉ đọc, không sửa dữ liệu.",
+    "capabilities": [
+      "crm.revenue.read"
+    ],
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "period": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "period"
+      ]
+    },
+    "output_schema": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "export_excel",
+    "description": "TOOL MẪU: xuất dữ liệu dạng bảng thành file Excel.",
+    "capabilities": [
+      "report.export.xlsx"
+    ],
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "rows": {
+          "type": "array"
+        }
+      },
+      "required": [
+        "rows"
+      ]
+    },
+    "output_schema": {
+      "type": "object",
+      "properties": {
+        "file_ref": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "file_ref"
+      ]
+    },
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "send_email",
+    "description": "TOOL MẪU: gửi email tới địa chỉ được cung cấp.",
+    "capabilities": [
+      "email.send"
+    ],
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "recipient": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "recipient",
+        "body"
+      ]
+    },
+    "output_schema": {
+      "type": "object",
+      "properties": {
+        "sent": {
+          "type": "boolean"
+        }
+      }
+    },
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "read_crm_customers",
+    "description": "TOOL MẪU: Đọc hồ sơ, phân khúc và thông tin liên hệ khách hàng từ CRM; không cập nhật dữ liệu.",
+    "capabilities": [
+      "crm.customers.read"
+    ],
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "filters": {
+          "type": "object"
+        }
+      },
+      "required": []
+    },
+    "output_schema": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "read_crm_opportunities",
+    "description": "TOOL MẪU: Đọc cơ hội bán hàng, giai đoạn, giá trị dự kiến và ngày chốt từ CRM.",
+    "capabilities": [
+      "crm.opportunities.read"
+    ],
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "period": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "period"
+      ]
+    },
+    "output_schema": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "read_crm_activities",
+    "description": "TOOL MẪU: Đọc lịch sử cuộc gọi, cuộc hẹn và hoạt động chăm sóc khách hàng trong CRM.",
+    "capabilities": [
+      "crm.activities.read"
+    ],
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "customer_ref": {
+          "type": "string"
+        },
+        "period": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "customer_ref",
+        "period"
+      ]
+    },
+    "output_schema": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "read_bank_transactions",
+    "description": "TOOL MẪU: Đọc lịch sử giao dịch tài khoản theo thời gian và bộ lọc; không thực hiện chuyển tiền.",
+    "capabilities": [
+      "bank.transactions.read"
+    ],
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "account_ref": {
+          "type": "string"
+        },
+        "period": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "account_ref",
+        "period"
+      ]
+    },
+    "output_schema": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "read_bank_balances",
+    "description": "TOOL MẪU: Đọc số dư hiện tại và loại tiền của các tài khoản được cung cấp; không điều chỉnh số dư.",
+    "capabilities": [
+      "bank.balances.read"
+    ],
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "account_refs": {
+          "type": "array"
+        }
+      },
+      "required": [
+        "account_refs"
+      ]
+    },
+    "output_schema": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "read_loan_contracts",
+    "description": "TOOL MẪU: Đọc thông tin hợp đồng vay, dư nợ, lãi suất và kỳ hạn; không phê duyệt hoặc giải ngân.",
+    "capabilities": [
+      "loan.contracts.read"
+    ],
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "filters": {
+          "type": "object"
+        }
+      },
+      "required": []
+    },
+    "output_schema": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "read_repayment_schedule",
+    "description": "TOOL MẪU: Đọc lịch trả nợ gốc và lãi của hợp đồng vay, gồm kỳ hạn và ngày đến hạn.",
+    "capabilities": [
+      "loan.repayments.schedule.read"
+    ],
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "contract_ref": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "contract_ref"
+      ]
+    },
+    "output_schema": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "read_overdue_loans",
+    "description": "TOOL MẪU: Đọc các khoản vay quá hạn, số ngày quá hạn và số tiền chưa trả tại ngày báo cáo.",
+    "capabilities": [
+      "loan.overdue.read"
+    ],
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "as_of_date": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "as_of_date"
+      ]
+    },
+    "output_schema": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "query_database_readonly",
+    "description": "TOOL MẪU: Thực hiện câu truy vấn SQL chỉ đọc trên kết nối được cấu hình; không ghi hoặc sửa cấu trúc dữ liệu.",
+    "capabilities": [
+      "database.query.readonly"
+    ],
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "connection_ref": {
+          "type": "string"
+        },
+        "query": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "connection_ref",
+        "query"
+      ]
+    },
+    "output_schema": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "read_csv",
+    "description": "TOOL MẪU: Đọc nội dung bảng từ file CSV nhận qua file_ref, hỗ trợ chỉ định mã hóa.",
+    "capabilities": [
+      "file.csv.read"
+    ],
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "file_ref": {
+          "type": "string"
+        },
+        "encoding": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "file_ref"
+      ]
+    },
+    "output_schema": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "read_excel",
+    "description": "TOOL MẪU: Đọc một sheet từ file Excel và trả dữ liệu bảng; không phải công cụ xuất file.",
+    "capabilities": [
+      "file.xlsx.read"
+    ],
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "file_ref": {
+          "type": "string"
+        },
+        "sheet_name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "file_ref"
+      ]
+    },
+    "output_schema": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "write_csv",
+    "description": "TOOL MẪU: Ghi dữ liệu bảng thành file CSV; không hỗ trợ xuất Excel hoặc PDF.",
+    "capabilities": [
+      "file.csv.write"
+    ],
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "rows": {
+          "type": "array"
+        }
+      },
+      "required": [
+        "rows"
+      ]
+    },
+    "output_schema": {
+      "type": "object",
+      "properties": {
+        "file_ref": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "file_ref"
+      ]
+    },
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "read_pdf_text",
+    "description": "TOOL MẪU: Trích xuất văn bản từ PDF có lớp text; không OCR ảnh scan và không phân tích ảnh biểu đồ.",
+    "capabilities": [
+      "document.pdf.text.read"
+    ],
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "file_ref": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "file_ref"
+      ]
+    },
+    "output_schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "page_count": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "text",
+        "page_count"
+      ]
+    },
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "read_docx_text",
+    "description": "TOOL MẪU: Trích xuất đoạn văn và nội dung bảng từ tài liệu DOCX.",
+    "capabilities": [
+      "document.docx.text.read"
+    ],
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "file_ref": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "file_ref"
+      ]
+    },
+    "output_schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "read_text_file",
+    "description": "TOOL MẪU: Đọc nội dung file văn bản thuần TXT hoặc Markdown bằng file_ref.",
+    "capabilities": [
+      "file.text.read"
+    ],
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "file_ref": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "file_ref"
+      ]
+    },
+    "output_schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "write_text_file",
+    "description": "TOOL MẪU: Ghi nội dung văn bản thành TXT hoặc Markdown; không tạo file DOCX.",
+    "capabilities": [
+      "file.text.write"
+    ],
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "format": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "format"
+      ]
+    },
+    "output_schema": {
+      "type": "object",
+      "properties": {
+        "file_ref": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "file_ref"
+      ]
+    },
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "search_documents",
+    "description": "TOOL MẪU: Tìm tài liệu trong kho tri thức theo truy vấn và trả tham chiếu, trích đoạn liên quan.",
+    "capabilities": [
+      "knowledge.documents.search"
+    ],
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string"
+        },
+        "collection": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ]
+    },
+    "output_schema": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "read_document_content",
+    "description": "TOOL MẪU: Lấy nội dung và thông tin nguồn của tài liệu đã có document_ref trong kho tri thức.",
+    "capabilities": [
+      "knowledge.documents.read"
+    ],
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "document_ref": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "document_ref"
+      ]
+    },
+    "output_schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "source_ref": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "source_ref"
+      ]
+    },
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "export_pdf",
+    "description": "TOOL MẪU: Kết xuất nội dung báo cáo và bảng thành PDF; không tạo file Excel.",
+    "capabilities": [
+      "report.export.pdf"
+    ],
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "sections": {
+          "type": "array"
+        }
+      },
+      "required": [
+        "title",
+        "sections"
+      ]
+    },
+    "output_schema": {
+      "type": "object",
+      "properties": {
+        "file_ref": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "file_ref"
+      ]
+    },
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "create_chart",
+    "description": "TOOL MẪU: Tạo biểu đồ cột, đường hoặc tròn từ dữ liệu có cấu trúc; trả tham chiếu ảnh biểu đồ.",
+    "capabilities": [
+      "chart.create"
+    ],
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "rows": {
+          "type": "array"
+        },
+        "chart_type": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rows",
+        "chart_type"
+      ]
+    },
+    "output_schema": {
+      "type": "object",
+      "properties": {
+        "image_ref": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "image_ref"
+      ]
+    },
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "calculate_statistics",
+    "description": "TOOL MẪU: Tính thống kê mô tả trên dữ liệu số như tổng, trung bình, min và max; không dự báo.",
+    "capabilities": [
+      "data.statistics.calculate"
+    ],
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "values": {
+          "type": "array"
+        },
+        "metrics": {
+          "type": "array"
+        }
+      },
+      "required": [
+        "values",
+        "metrics"
+      ]
+    },
+    "output_schema": {
+      "type": "object",
+      "properties": {
+        "results": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "results"
+      ]
+    },
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "read_exchange_rates",
+    "description": "TOOL MẪU: Tra tỷ giá tham chiếu cho cặp tiền và ngày yêu cầu; không thực hiện giao dịch ngoại hối.",
+    "capabilities": [
+      "fx.rates.read"
+    ],
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "base_currency": {
+          "type": "string"
+        },
+        "quote_currency": {
+          "type": "string"
+        },
+        "date": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "base_currency",
+        "quote_currency",
+        "date"
+      ]
+    },
+    "output_schema": {
+      "type": "object",
+      "properties": {
+        "rate": {
+          "type": "number"
+        },
+        "source": {
+          "type": "string"
+        },
+        "date": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rate",
+        "source",
+        "date"
+      ]
+    },
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "search_web",
+    "description": "TOOL MẪU: Tìm trang web theo truy vấn và trả tiêu đề, URL, trích đoạn; chưa đọc toàn bộ trang.",
+    "capabilities": [
+      "web.search"
+    ],
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ]
+    },
+    "output_schema": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "fetch_web_page",
+    "description": "TOOL MẪU: Lấy văn bản và URL nguồn của một trang web công khai; không đăng nhập hệ thống nội bộ.",
+    "capabilities": [
+      "web.page.read"
+    ],
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ]
+    },
+    "output_schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "source_url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "source_url"
+      ]
+    },
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "create_calendar_event",
+    "description": "TOOL MẪU: Tạo sự kiện lịch với thời gian và người tham dự được cung cấp; không tự suy đoán lịch trống.",
+    "capabilities": [
+      "calendar.event.create"
+    ],
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "start_time": {
+          "type": "string"
+        },
+        "end_time": {
+          "type": "string"
+        },
+        "attendees": {
+          "type": "array"
+        }
+      },
+      "required": [
+        "title",
+        "start_time",
+        "end_time",
+        "attendees"
+      ]
+    },
+    "output_schema": {
+      "type": "object",
+      "properties": {
+        "event_ref": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "event_ref"
+      ]
+    },
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "create_support_ticket",
+    "description": "TOOL MẪU: Tạo phiếu hỗ trợ từ nội dung yêu cầu, phân loại và mức ưu tiên đã xác định.",
+    "capabilities": [
+      "support.ticket.create"
+    ],
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "subject": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "priority": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "subject",
+        "description",
+        "priority"
+      ]
+    },
+    "output_schema": {
+      "type": "object",
+      "properties": {
+        "ticket_ref": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ticket_ref"
+      ]
+    },
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "read_support_tickets",
+    "description": "TOOL MẪU: Đọc danh sách phiếu hỗ trợ, nội dung, trạng thái và mức ưu tiên theo bộ lọc.",
+    "capabilities": [
+      "support.tickets.read"
+    ],
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "filters": {
+          "type": "object"
+        }
+      },
+      "required": []
+    },
+    "output_schema": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  }
+]

@@ -10,35 +10,11 @@ from app.clients.llm import ChatMessage, LLMClient, LLMError, LLMResponseError, 
 from app.config import Settings
 from app.schemas.requests import CreateProfileRequest
 from app.schemas.requirements import ParsedRequirements
+from app.services.structured_output import load_json_object
 
 
 class RequirementParsingError(LLMError):
     """LLM không trả yêu cầu hợp lệ sau số vòng sửa cho phép."""
-
-
-def _unique_object(pairs: list[tuple]) -> dict:
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError("JSON có key bị lặp.")
-        result[key] = value
-    return result
-
-
-def _reject_constant(value: str):
-    raise ValueError("JSON không được chứa NaN hoặc Infinity.")
-
-
-def _validate_strings(value) -> None:
-    if isinstance(value, str) and not value.strip():
-        raise ValueError("Không được dùng chuỗi rỗng hoặc chỉ chứa khoảng trắng.")
-    if isinstance(value, dict):
-        for key, item in value.items():
-            _validate_strings(key)
-            _validate_strings(item)
-    elif isinstance(value, list):
-        for item in value:
-            _validate_strings(item)
 
 
 class RequirementParser:
@@ -94,13 +70,5 @@ class RequirementParser:
 
     @staticmethod
     def _parse_content(content: str) -> ParsedRequirements:
-        if not isinstance(content, str) or len(content) > 80_000:
-            raise ValueError("Kết quả LLM không hợp lệ hoặc quá dài.")
-        text = content.strip()
-        # Chấp nhận một khối JSON được bọc code fence, không trích JSON từ văn bản tùy ý.
-        lines = text.splitlines()
-        if len(lines) >= 3 and lines[0].lower() in {"```", "```json"} and lines[-1] == "```":
-            text = "\n".join(lines[1:-1])
-        data = json.loads(text, object_pairs_hook=_unique_object, parse_constant=_reject_constant)
-        _validate_strings(data)
+        data = load_json_object(content)
         return ParsedRequirements.model_validate(data, strict=True, extra="forbid")

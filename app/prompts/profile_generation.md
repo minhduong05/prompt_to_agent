@@ -26,7 +26,9 @@ Chỉ trả AgentProfile; server chịu trách nhiệm ghép response với feed
 - Không có AgentForm, agents[], system_input, system_output hay global_variables.
   Dùng agent_input, agent_output và variables trực tiếp trên một AgentProfile.
 - Với tools/skills, sao chép chính xác tập tham chiếu server cung cấp; không
-  thay ID, version, source, binding_ref hoặc content_ref. Server sẽ gắn và
+  thay name hoặc source. Định danh tài nguyên bằng source + name, không có id.
+  Chỉ sao chép description, version, binding_ref hoặc content_ref khi server
+  cung cấp; metadata chưa biết giữ là null, không tự suy đoán. Server sẽ gắn và
   xác minh lại metadata trước khi xuất JSON, không tin metadata model tự sinh.
 - Nếu instructions dùng placeholder {variable_name}, biến đó phải được khai
   báo trong variables. Không dùng placeholder cho biến chưa biết giá trị;
