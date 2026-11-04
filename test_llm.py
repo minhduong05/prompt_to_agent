@@ -8,6 +8,7 @@ from app.config import Settings
 from app.services.requirement_parser import RequirementParser
 from app.services.resource_retriever import ResourceRetriever
 from app.services.resource_selector import ResourceSelector
+from app.services.profile_creation import ProfileCreationService
 
 
 PROMPT = (
@@ -16,7 +17,7 @@ PROMPT = (
 )
 
 
-async def main(include_selection: bool) -> None:
+async def main(include_selection: bool, include_profile: bool = False, prompt: str = PROMPT) -> None:
     # Tự đọc .env thông qua code bạn đã thêm.
     settings = Settings.from_env()
 
@@ -26,9 +27,18 @@ async def main(include_selection: bool) -> None:
     client = create_llm_client(settings)
     print(f"Model đang sử dụng: {settings.llm_model}")
 
+    if include_profile:
+        service = ProfileCreationService(
+            ResourceRetriever(MockToolCatalog(), MockSkillhub()), client, settings,
+        )
+        response = await service.create(prompt)
+        print("\nKẾT QUẢ PROFILE VÀ CREATION_FEEDBACK (CATALOG MẪU):")
+        print(response.model_dump_json(indent=2))
+        return
+
     # Bước 1: gọi model thật để phân tích yêu cầu.
     parser = RequirementParser(client=client, settings=settings)
-    requirements = await parser.parse(PROMPT)
+    requirements = await parser.parse(prompt)
 
     print("\nKẾT QUẢ PHÂN TÍCH:")
     print(json.dumps(
@@ -69,10 +79,15 @@ if __name__ == "__main__":
         action="store_true",
         help="Chạy thêm bước chọn tool/skill.",
     )
+    arguments.add_argument(
+        "--profile", action="store_true",
+        help="Chạy toàn bộ pipeline và trả profile cùng creation_feedback; vẫn dùng catalog mẫu.",
+    )
+    arguments.add_argument("--prompt", default=PROMPT, help="Yêu cầu tạo agent cần phân tích.")
     args = arguments.parse_args()
 
     try:
-        asyncio.run(main(args.select))
+        asyncio.run(main(args.select, args.profile, args.prompt))
     except LLMError as exc:
         print(f"Lỗi gọi hoặc xử lý kết quả LLM: {exc}")
         raise SystemExit(1)

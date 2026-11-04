@@ -1,14 +1,17 @@
-"""Kiểm tra endpoint mẫu hiện tại qua ASGI, không mở cổng mạng."""
+"""Kiểm tra API qua ASGI; override dependency để không gọi LLM thật."""
 
 import asyncio
 import json
 import unittest
 
-from app.schemas.responses import CreateProfileResponse
-from main import app
+from app.clients.catalog import CatalogError
+from app.clients.llm import LLMConfigurationError, LLMConnectionError
+from app.schemas.profile import AgentProfile, KeyDescription
+from app.schemas.responses import CreateProfileResponse, CreationFeedback, MissingInformation
+from main import app, get_profile_service
 
 
-async def call_api(body, query=b""):
+async def call_api(body):
     messages = []
 
     async def receive():
@@ -21,7 +24,7 @@ async def call_api(body, query=b""):
         "type": "http", "asgi": {"version": "3.0", "spec_version": "2.4"},
         "http_version": "1.1", "method": "POST", "scheme": "http",
         "path": "/v1/agent-profiles", "raw_path": b"/v1/agent-profiles",
-        "query_string": query, "root_path": "",
+        "query_string": b"", "root_path": "",
         "headers": [(b"content-type", b"application/json")],
         "server": ("test", 80), "client": ("127.0.0.1", 1234),
     }
@@ -32,26 +35,75 @@ async def call_api(body, query=b""):
 
 
 class ApiTests(unittest.IsolatedAsyncioTestCase):
-    async def test_all_demo_cases_return_profile_and_consistent_feedback(self):
-        for case, expected in [("ready", "ready"), ("needs_clarification", "needs_clarification"),
-                               ("unsupported", "unsupported"), ("both", "needs_clarification")]:
-            with self.subTest(case=case):
-                status, data = await call_api({"prompt": "Demo"}, f"demo_case={case}".encode())
-                self.assertEqual(status, 200)
-                result = CreateProfileResponse.model_validate(data)
-                self.assertEqual(result.status, expected)
-                self.assertEqual(result.creation_feedback.can_build, case == "ready")
-                self.assertIsInstance(data["profile"]["tools"], list)
-                if case == "both":
-                    self.assertTrue(result.creation_feedback.missing_information)
-                    self.assertTrue(result.creation_feedback.missing_capabilities)
+    def tearDown(self):
+        app.dependency_overrides.clear()
 
-    async def test_bad_input_is_rejected_before_processing(self):
-        for body, query in [({}, b""), ({"prompt": "   "}, b""), ({"prompt": "Demo"}, b"demo_case=invalid")]:
-            with self.subTest(body=body, query=query):
-                status, _ = await call_api(body, query)
+    async def test_response_comes_from_service_with_normalized_prompt(self):
+        for blocked in (False, True):
+            information = [MissingInformation(field="crm", reason="Unknown CRM", question="Which CRM?")] if blocked else []
+            feedback = CreationFeedback(
+                can_build=not blocked, missing_information=information, user_message="Service feedback",
+            )
+            response = CreateProfileResponse(
+                request_id="request-123", status=feedback.status, creation_feedback=feedback,
+                profile=AgentProfile(
+                    name="Service profile", description="Service description", instructions="Service instructions",
+                    agent_input=KeyDescription(key="request", description="Request"),
+                    agent_output=KeyDescription(key="result", description="Result"),
+                ),
+            )
+
+            class FakeService:
+                async def create(self, prompt):
+                    self.prompt = prompt
+                    return response
+
+            service = FakeService()
+            app.dependency_overrides[get_profile_service] = lambda: service
+            status, data = await call_api({"prompt": "  Read CRM  "})
+            self.assertEqual(status, 200)
+            self.assertEqual(service.prompt, "Read CRM")
+            self.assertEqual(data, response.model_dump(mode="json"))
+
+    async def test_bad_input_does_not_call_service(self):
+        class UnusedService:
+            async def create(self, prompt):
+                raise AssertionError("Invalid request must not reach the service")
+
+        app.dependency_overrides[get_profile_service] = lambda: UnusedService()
+        for body in ({}, {"prompt": "   "}, {"prompt": "x" * 12001}):
+            with self.subTest(body_length=len(str(body))):
+                status, _ = await call_api(body)
                 self.assertEqual(status, 422)
 
-    def test_openapi_documents_the_response_contract(self):
-        response = app.openapi()["paths"]["/v1/agent-profiles"]["post"]["responses"]["200"]
+    async def test_technical_errors_are_not_business_feedback_or_secret_leaks(self):
+        for exception, expected in (
+            (LLMConnectionError("sensitive-upstream-detail"), 502),
+            (LLMConfigurationError("sensitive-upstream-detail"), 503),
+            (CatalogError("sensitive-upstream-detail"), 503),
+        ):
+            class BrokenService:
+                async def create(self, prompt):
+                    raise exception
+
+            app.dependency_overrides[get_profile_service] = lambda: BrokenService()
+            status, data = await call_api({"prompt": "Read CRM"})
+            self.assertEqual(status, expected)
+            self.assertNotIn("sensitive-upstream-detail", json.dumps(data))
+            self.assertNotIn("profile", data)
+
+    async def test_configuration_error_in_dependency_is_handled(self):
+        def unavailable():
+            raise LLMConfigurationError("No configured model")
+
+        app.dependency_overrides[get_profile_service] = unavailable
+        status, _ = await call_api({"prompt": "Read CRM"})
+        self.assertEqual(status, 503)
+
+    def test_openapi_documents_real_response_and_technical_errors(self):
+        endpoint = app.openapi()["paths"]["/v1/agent-profiles"]["post"]
+        response = endpoint["responses"]["200"]
         self.assertTrue(response["content"]["application/json"]["schema"]["$ref"].endswith("CreateProfileResponse"))
+        self.assertIn("502", endpoint["responses"])
+        self.assertIn("503", endpoint["responses"])
+        self.assertFalse(any(parameter["name"] == "demo_case" for parameter in endpoint.get("parameters", [])))

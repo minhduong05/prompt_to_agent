@@ -24,22 +24,45 @@ class MissingCapability(BaseModel):
     reason: str = Field(min_length=1)
 
 
+class VerificationIssue(BaseModel):
+    """Điểm cần xác minh; không phải năng lực đã xác nhận là thiếu."""
+
+    task_id: str
+    code: str = Field(min_length=1)
+    message: str = Field(min_length=1)
+    required: bool = True
+
+
 class CreationFeedback(BaseModel):
     """Thông tin để Builder quyết định tạo agent hoặc phản hồi người dùng."""
 
     can_build: bool
     missing_information: list[MissingInformation] = Field(default_factory=list)
     missing_capabilities: list[MissingCapability] = Field(default_factory=list)
+    verification_issues: list[VerificationIssue] = Field(default_factory=list)
     user_message: str = Field(min_length=1)
+
+    @property
+    def has_blockers(self) -> bool:
+        return bool(self.missing_information) or any(
+            item.required for item in [*self.missing_capabilities, *self.verification_issues]
+        )
+
+    @property
+    def status(self) -> Literal["ready", "needs_clarification", "unsupported"]:
+        if self.missing_information:
+            return "needs_clarification"
+        if any(item.required for item in self.missing_capabilities):
+            return "unsupported"
+        if any(item.required for item in self.verification_issues):
+            return "needs_clarification"
+        return "ready"
 
     @model_validator(mode="after")
     def validate_can_build(self) -> "CreationFeedback":
-        has_blockers = bool(self.missing_information) or any(
-            item.required for item in self.missing_capabilities
-        )
-        if self.can_build == has_blockers:
+        if self.can_build == self.has_blockers:
             raise ValueError(
-                "can_build phải là false khi thiếu thông tin hoặc năng lực bắt buộc; "
+                "can_build phải là false khi thiếu thông tin, năng lực hoặc xác minh bắt buộc; "
                 "ngược lại phải là true."
             )
         return self
@@ -56,12 +79,7 @@ class CreateProfileResponse(BaseModel):
     @model_validator(mode="after")
     def validate_status(self) -> "CreateProfileResponse":
         feedback = self.creation_feedback
-        if feedback.missing_information:
-            expected_status = "needs_clarification"
-        elif any(item.required for item in feedback.missing_capabilities):
-            expected_status = "unsupported"
-        else:
-            expected_status = "ready"
+        expected_status = feedback.status
 
         if self.status != expected_status:
             raise ValueError(

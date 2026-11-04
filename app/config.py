@@ -46,6 +46,9 @@ class Settings:
     selector_timeout_seconds: float = 120.0
     selector_max_repairs: int = 2
     selector_max_input_chars: int = 120_000
+    profile_timeout_seconds: float = 120.0
+    profile_max_repairs: int = 2
+    profile_max_input_chars: int = 120_000
     llm_json_mode: bool = False
 
     def __post_init__(self) -> None:
@@ -54,7 +57,8 @@ class Settings:
                 raise ValueError("Giới hạn tool/skill phải là None hoặc số nguyên không âm.")
         if self.llm_api_style not in {"", "chat_completions"}:
             raise ValueError("LLM API style chưa được hỗ trợ; cần viết adapter tương ứng.")
-        for value in (self.llm_timeout_seconds, self.parser_timeout_seconds, self.selector_timeout_seconds):
+        for value in (self.llm_timeout_seconds, self.parser_timeout_seconds,
+                      self.selector_timeout_seconds, self.profile_timeout_seconds):
             if not math.isfinite(value) or not 0 < value <= 600:
                 raise ValueError("Timeout phải lớn hơn 0 và không quá 600 giây.")
         if not 0 <= self.llm_max_retries <= 3:
@@ -65,6 +69,10 @@ class Settings:
             raise ValueError("Số vòng sửa lựa chọn phải trong khoảng 0 đến 3.")
         if not 1000 <= self.selector_max_input_chars <= 1_000_000:
             raise ValueError("Giới hạn ký tự đầu vào selector phải từ 1000 đến 1000000.")
+        if not 0 <= self.profile_max_repairs <= 3:
+            raise ValueError("Số vòng sửa profile phải trong khoảng 0 đến 3.")
+        if not 1000 <= self.profile_max_input_chars <= 1_000_000:
+            raise ValueError("Giới hạn ký tự đầu vào profile phải từ 1000 đến 1000000.")
         if self.llm_endpoint:
             endpoint = urlsplit(self.llm_endpoint)
             if (endpoint.scheme not in {"http", "https"} or not endpoint.hostname
@@ -93,5 +101,8 @@ class Settings:
             selector_timeout_seconds=float(os.getenv("PTA_SELECTOR_TIMEOUT_SECONDS", "120")),
             selector_max_repairs=int(os.getenv("PTA_SELECTOR_MAX_REPAIRS", "2")),
             selector_max_input_chars=int(os.getenv("PTA_SELECTOR_MAX_INPUT_CHARS", "120000")),
+            profile_timeout_seconds=float(os.getenv("PTA_PROFILE_TIMEOUT_SECONDS", "120")),
+            profile_max_repairs=int(os.getenv("PTA_PROFILE_MAX_REPAIRS", "2")),
+            profile_max_input_chars=int(os.getenv("PTA_PROFILE_MAX_INPUT_CHARS", "120000")),
             llm_json_mode=json_mode == "true",
         )

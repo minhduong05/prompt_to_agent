@@ -35,6 +35,9 @@ Chỉ trả AgentProfile; server chịu trách nhiệm ghép response với feed
   mô tả cách nhận runtime input thay vì tự điền dữ liệu.
 - Nếu creation_feedback.can_build=false, nêu rõ profile là bản dự thảo, chưa
   được kích hoạt. Không hướng dẫn thực thi phần còn thiếu như thể đã hỗ trợ.
+- Nếu task_coverage có status=unknown, mức đáp ứng chưa xác minh, không được
+  tuyên bố chắc chắn đã có hoặc thiếu năng lực. Xem verification_issues trong
+  feedback để biết điểm cần xác minh. Bỏ qua phần tùy chọn chưa hỗ trợ khi chạy.
 - Nghiệp vụ bắt buộc chưa được hỗ trợ phải giữ trong feedback phía server,
   không âm thầm xóa khỏi yêu cầu để làm profile có vẻ sẵn sàng.
 - instructions phải thống nhất với danh sách tài nguyên và hợp đồng vào/ra.
