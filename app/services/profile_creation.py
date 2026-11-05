@@ -6,7 +6,6 @@ from app.clients.llm import LLMClient, create_llm_client
 from app.config import Settings
 from app.schemas.requests import ClarificationAnswer, CreateProfileRequest
 from app.schemas.responses import CreateProfileResponse
-from app.schemas.selection import CatalogSnapshot
 from app.services.builder_payload import build_builder_payload
 from app.services.creation_feedback import build_creation_feedback
 from app.services.profile_generator import ProfileGenerator
@@ -32,12 +31,11 @@ class ProfileCreationService:
     ) -> CreateProfileResponse:
         request = CreateProfileRequest(prompt=prompt, clarifications=clarifications or [])
         requirements = await self.parser.parse(request.prompt, request.clarifications)
-        catalog = await self.retriever.retrieve(
-            include_skills=self.settings.builder_skills_mode == "native",
-        )
-        if self.settings.builder_skills_mode == "none":
-            # Skill chưa được Builder hỗ trợ: không dùng để chứng minh task covered.
-            catalog = CatalogSnapshot(tools=catalog.tools, skills=[])
+        if self.settings.builder_skills_mode == "native":
+            catalog = await self.retriever.retrieve(include_skills=True)
+        else:
+            # Builder chưa hỗ trợ skill: chỉ lấy tool.
+            catalog = await self.retriever.retrieve(include_skills=False)
         result = await self.selector.select(requirements, catalog)
         feedback = build_creation_feedback(requirements, result, catalog)
         profile = await self.generator.generate(
