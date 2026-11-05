@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Annotated, Any, Literal
 from pydantic import BaseModel, Field
 
 
@@ -40,8 +40,18 @@ class AgentProfile(BaseModel):
     name: str = Field(min_length=1)
     description: str = Field(min_length=1)
     instructions: str = Field(min_length=1)
+    provider: str = Field(min_length=1)
+    model: str = Field(min_length=1)
+    model_parameters: dict[str, Any] = Field(default_factory=dict, max_length=0)
+    model_selection_reason: str = Field(min_length=1, description=(
+        "Lý do ngắn gọn đề xuất cặp provider/model; nêu giới hạn thông tin. "
+        "Metadata nội bộ, không phải trường payload của Builder."
+    ))
     tools: list[ToolReference] = Field(default_factory=list)
-    skills: list[SkillReference] = Field(default_factory=list)
+    skills: list[SkillReference] | None = None
+    conversation_starters: list[Annotated[str, Field(min_length=1, max_length=500)]] = Field(
+        default_factory=list, max_length=4,
+    )
     agent_input: KeyDescription
     agent_output: KeyDescription
     variables: dict[str, AgentVariable] = Field(default_factory=dict)

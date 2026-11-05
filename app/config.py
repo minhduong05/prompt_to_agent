@@ -50,8 +50,11 @@ class Settings:
     profile_max_repairs: int = 2
     profile_max_input_chars: int = 120_000
     llm_json_mode: bool = False
+    builder_skills_mode: str = "none"
 
     def __post_init__(self) -> None:
+        if self.builder_skills_mode not in {"none", "native"}:
+            raise ValueError("PTA_BUILDER_SKILLS_MODE phải là none hoặc native.")
         for limit in (self.max_tools, self.max_skills):
             if limit is not None and (type(limit) is not int or limit < 0):
                 raise ValueError("Giới hạn tool/skill phải là None hoặc số nguyên không âm.")
@@ -105,4 +108,5 @@ class Settings:
             profile_max_repairs=int(os.getenv("PTA_PROFILE_MAX_REPAIRS", "2")),
             profile_max_input_chars=int(os.getenv("PTA_PROFILE_MAX_INPUT_CHARS", "120000")),
             llm_json_mode=json_mode == "true",
+            builder_skills_mode=os.getenv("PTA_BUILDER_SKILLS_MODE", "none").strip().lower(),
         )

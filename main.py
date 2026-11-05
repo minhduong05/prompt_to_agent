@@ -13,7 +13,7 @@ from app.services.resource_retriever import ResourceRetriever
 app = FastAPI(
     title="Prompt-to-Agent",
     description=(
-        "Phân tích prompt, chọn tài nguyên và sinh profile qua LLM được cấu hình. "
+        "Phân tích prompt, nhận câu trả lời bổ sung và sinh profile/payload Builder. "
         "Hiện dùng catalog mẫu; chưa kết nối Tool Market/Skillhub thật và không thực thi agent."
     ),
 )
@@ -50,7 +50,7 @@ async def llm_error(request: Request, exc: LLMError):
 @app.post(
     "/v1/agent-profiles",
     response_model=CreateProfileResponse,
-    summary="Tạo profile từ prompt và catalog tài nguyên",
+    summary="Sinh profile và JSON Builder; hỏi bổ sung khi chưa đủ thông tin",
     responses={
         502: {"description": "LLM/kết quả sinh không hợp lệ; không phải kết luận unsupported."},
         503: {"description": "Chưa cấu hình LLM hoặc catalog không khả dụng."},
@@ -60,4 +60,4 @@ async def create_agent_profile(
     request: CreateProfileRequest,
     service: ProfileCreationService = Depends(get_profile_service),
 ) -> CreateProfileResponse:
-    return await service.create(request.prompt)
+    return await service.create(request.prompt, request.clarifications)

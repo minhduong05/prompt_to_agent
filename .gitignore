@@ -41,6 +41,9 @@ logs/
 *.swp
 *.swo
 
+# Generated local demo payloads and responses
+/artifacts/
+
 # Editor and operating system files
 .idea/
 .vscode/

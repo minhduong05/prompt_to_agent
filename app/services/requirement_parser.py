@@ -8,7 +8,7 @@ from pydantic import ValidationError
 
 from app.clients.llm import ChatMessage, LLMClient, LLMError, LLMResponseError, create_llm_client
 from app.config import Settings
-from app.schemas.requests import CreateProfileRequest
+from app.schemas.requests import ClarificationAnswer, CreateProfileRequest
 from app.schemas.requirements import ParsedRequirements
 from app.services.structured_output import load_json_object
 
@@ -32,12 +32,17 @@ class RequirementParser:
         )
         self.system_prompt = shared_prompt + "\n\n" + stage_prompt
 
-    async def parse(self, prompt: str) -> ParsedRequirements:
+    async def parse(
+        self, prompt: str, clarifications: list[ClarificationAnswer] | None = None,
+    ) -> ParsedRequirements:
         """Kết quả chỉ là yêu cầu đã phân tích, chưa phải profile agent."""
-        request = CreateProfileRequest(prompt=prompt)
+        request = CreateProfileRequest(prompt=prompt, clarifications=clarifications or [])
+        payload = {"prompt": request.prompt}
+        if request.clarifications:
+            payload["clarifications"] = [item.model_dump(mode="json") for item in request.clarifications]
         messages = [
             ChatMessage("system", self.system_prompt),
-            ChatMessage("user", json.dumps({"prompt": request.prompt}, ensure_ascii=False)),
+            ChatMessage("user", json.dumps(payload, ensure_ascii=False)),
         ]
         try:
             async with asyncio.timeout(self.settings.parser_timeout_seconds):

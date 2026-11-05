@@ -7,6 +7,7 @@ import unittest
 from app.clients.catalog import CatalogError
 from app.clients.llm import LLMConfigurationError, LLMConnectionError
 from app.schemas.profile import AgentProfile, KeyDescription
+from app.schemas.builder import BuilderAgentPayload
 from app.schemas.responses import CreateProfileResponse, CreationFeedback, MissingInformation
 from main import app, get_profile_service
 
@@ -46,7 +47,14 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
             )
             response = CreateProfileResponse(
                 request_id="request-123", status=feedback.status, creation_feedback=feedback,
+                builder_payload=None if blocked else BuilderAgentPayload(
+                    name="Service profile", description="Service description", instructions="Service instructions",
+                    provider="CRM", model="azure/gpt-4.1-mini", tools=[],
+                    conversation_starters=["Start"],
+                ),
                 profile=AgentProfile(
+                    provider="CRM", model="azure/gpt-4.1-mini",
+                    model_selection_reason="Test model selection, no real API call.",
                     name="Service profile", description="Service description", instructions="Service instructions",
                     agent_input=KeyDescription(key="request", description="Request"),
                     agent_output=KeyDescription(key="result", description="Result"),
@@ -54,7 +62,7 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
             )
 
             class FakeService:
-                async def create(self, prompt):
+                async def create(self, prompt, clarifications=None):
                     self.prompt = prompt
                     return response
 
@@ -67,7 +75,7 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_bad_input_does_not_call_service(self):
         class UnusedService:
-            async def create(self, prompt):
+            async def create(self, prompt, clarifications=None):
                 raise AssertionError("Invalid request must not reach the service")
 
         app.dependency_overrides[get_profile_service] = lambda: UnusedService()
@@ -76,6 +84,35 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
                 status, _ = await call_api(body)
                 self.assertEqual(status, 422)
 
+    async def test_api_clarification_roundtrip_returns_only_ready_builder_payload(self):
+        from app.clients.mock_catalog import MockSkillhub, MockToolCatalog
+        from app.config import Settings
+        from app.services.profile_creation import ProfileCreationService
+        from app.services.resource_retriever import ResourceRetriever
+        from examples.builder_payload_demo import DemoLLM, PROMPT
+
+        client = DemoLLM()
+        service = ProfileCreationService(
+            ResourceRetriever(MockToolCatalog(), MockSkillhub()), client, Settings(),
+        )
+        app.dependency_overrides[get_profile_service] = lambda: service
+        status, first = await call_api({"prompt": PROMPT})
+        self.assertEqual(status, 200)
+        self.assertEqual(first["status"], "needs_clarification")
+        self.assertIsNone(first["builder_payload"])
+        self.assertIsNone(first["profile"]["skills"])
+        answers = [{"task_id": "read", "field": "crm_system", "answer": "CRM nội bộ VietinBank"}]
+        status, ready = await call_api({"prompt": PROMPT, "clarifications": answers})
+        self.assertEqual(status, 200)
+        self.assertEqual(ready["status"], "ready")
+        self.assertEqual(set(ready["builder_payload"]), {
+            "name", "description", "instructions", "provider", "model", "model_parameters",
+            "tools", "conversation_starters",
+        })
+        self.assertEqual(json.loads(client.calls[3][1].content)["clarifications"], answers)
+        self.assertIn("CRM nội bộ VietinBank", ready["builder_payload"]["instructions"])
+        self.assertIsNone(ready["profile"]["skills"])
+
     async def test_technical_errors_are_not_business_feedback_or_secret_leaks(self):
         for exception, expected in (
             (LLMConnectionError("sensitive-upstream-detail"), 502),
@@ -83,7 +120,7 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
             (CatalogError("sensitive-upstream-detail"), 503),
         ):
             class BrokenService:
-                async def create(self, prompt):
+                async def create(self, prompt, clarifications=None):
                     raise exception
 
             app.dependency_overrides[get_profile_service] = lambda: BrokenService()

@@ -10,11 +10,12 @@ from pydantic import ValidationError
 from app.clients.llm import ChatMessage, LLMClient, LLMError, LLMResponseError, create_llm_client
 from app.config import Settings
 from app.schemas.profile import AgentProfile, SkillReference, ToolReference
-from app.schemas.requests import CreateProfileRequest
+from app.schemas.requests import ClarificationAnswer, CreateProfileRequest
 from app.schemas.requirements import ParsedRequirements
 from app.schemas.responses import CreationFeedback
 from app.schemas.selection import SelectionResult
 from app.services.structured_output import load_json_object
+from app.services.builder_model_catalog import BuilderModelCatalog
 
 
 class ProfileGenerationError(LLMError):
@@ -25,6 +26,7 @@ class ProfileGenerator:
     def __init__(self, client: LLMClient | None = None, settings: Settings | None = None):
         self.settings = settings or Settings.from_env()
         self.client = client if client is not None else create_llm_client(self.settings)
+        self.model_catalog = BuilderModelCatalog.load()
         directory = Path(__file__).resolve().parents[1] / "prompts"
         common = (directory / "system.md").read_text(encoding="utf-8")
         template = (directory / "profile_generation.md").read_text(encoding="utf-8")
@@ -37,12 +39,15 @@ class ProfileGenerator:
     async def generate(
         self, prompt: str, requirements: ParsedRequirements,
         result: SelectionResult, feedback: CreationFeedback,
+        clarifications: list[ClarificationAnswer] | None = None,
     ) -> AgentProfile:
-        request = CreateProfileRequest(prompt=prompt)
+        request = CreateProfileRequest(prompt=prompt, clarifications=clarifications or [])
         # Snapshot độc lập cho toàn bộ các lượt sửa, không sửa dữ liệu đầu vào.
         requirements = ParsedRequirements.model_validate(requirements.model_dump(), strict=True)
         result = SelectionResult.model_validate(result.model_dump(), strict=True)
         feedback = CreationFeedback.model_validate(feedback.model_dump(), strict=True)
+        if self.settings.builder_skills_mode == "none" and result.skills:
+            raise ProfileGenerationError("Không được dùng skill khi Builder đang ở chế độ skills=none.")
         tools = [ToolReference.model_validate(item.model_dump(include=set(ToolReference.model_fields)))
                  for item in result.tools]
         skills = [SkillReference.model_validate(item.model_dump(include=set(SkillReference.model_fields)))
@@ -52,7 +57,8 @@ class ProfileGenerator:
             "requirements": requirements.model_dump(mode="json"),
             "selected_resources": {
                 "tools": [item.model_dump(mode="json") for item in tools],
-                "skills": [item.model_dump(mode="json") for item in skills],
+                "skills": [item.model_dump(mode="json") for item in skills]
+                if self.settings.builder_skills_mode == "native" else None,
             },
             "resource_metadata": {
                 "tools": [item.model_dump(mode="json") for item in result.tools],
@@ -60,6 +66,9 @@ class ProfileGenerator:
             },
             "task_coverage": result.selection.model_dump(mode="json")["task_coverage"],
             "creation_feedback": feedback.model_dump(mode="json"),
+            "model_catalog": self.model_catalog.selection_context(),
+            "builder_skills_mode": self.settings.builder_skills_mode,
+            "clarifications": [item.model_dump(mode="json") for item in request.clarifications],
         }, ensure_ascii=False)
         messages = [ChatMessage("system", self.system_prompt), ChatMessage("user", payload)]
         try:
@@ -74,7 +83,11 @@ class ProfileGenerator:
                         profile = AgentProfile.model_validate(
                             load_json_object(content), strict=True, extra="forbid"
                         )
-                        return self._verify(profile, tools, skills, requirements, result, feedback)
+                        self.model_catalog.validate_choice(profile.provider, profile.model)
+                        return self._verify(
+                            profile, tools, skills, requirements, result, feedback,
+                            self.settings.builder_skills_mode,
+                        )
                     except (ValueError, RecursionError) as exc:
                         if attempt == self.settings.profile_max_repairs:
                             raise ProfileGenerationError("Profile chưa hợp lệ sau các lượt sửa.") from None
@@ -95,8 +108,8 @@ class ProfileGenerator:
         raise AssertionError("Unreachable profile generator state")
 
     @staticmethod
-    def _verify(profile, tools, skills, requirements, result, feedback) -> AgentProfile:
-        for actual, expected in ((profile.tools, tools), (profile.skills, skills)):
+    def _verify(profile, tools, skills, requirements, result, feedback, skills_mode="none") -> AgentProfile:
+        for actual, expected in ((profile.tools, tools), (profile.skills or [], skills)):
             keys = [(item.source, item.name) for item in actual]
             if len(keys) != len(set(keys)) or set(keys) != {(item.source, item.name) for item in expected}:
                 raise ValueError("Danh sách tool/skill phải khớp chính xác tập tài nguyên server đã chọn.")
@@ -105,7 +118,7 @@ class ProfileGenerator:
                 raise ValueError("Placeholder phải tham chiếu biến đã khai báo và có giá trị.")
         # Không tin description/version/binding do model tự sinh.
         profile.tools = [item.model_copy(deep=True) for item in tools]
-        profile.skills = [item.model_copy(deep=True) for item in skills]
+        profile.skills = [item.model_copy(deep=True) for item in skills] if skills_mode == "native" else None
         if not feedback.can_build:
             profile.description = "Bản dự thảo, chưa đủ điều kiện tạo agent. " + profile.description
             profile.instructions = (

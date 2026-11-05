@@ -3,6 +3,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, model_validator
 
 from app.schemas.profile import AgentProfile
+from app.schemas.builder import BuilderAgentPayload, NativeSkillsBuilderPayload
 
 
 class MissingInformation(BaseModel):
@@ -75,6 +76,7 @@ class CreateProfileResponse(BaseModel):
     status: Literal["ready", "needs_clarification", "unsupported"]
     profile: AgentProfile
     creation_feedback: CreationFeedback
+    builder_payload: NativeSkillsBuilderPayload | BuilderAgentPayload | None = None
 
     @model_validator(mode="after")
     def validate_status(self) -> "CreateProfileResponse":
@@ -85,4 +87,6 @@ class CreateProfileResponse(BaseModel):
             raise ValueError(
                 f"status phải là '{expected_status}' theo creation_feedback."
             )
+        if self.creation_feedback.can_build != (self.builder_payload is not None):
+            raise ValueError("Chỉ được có builder_payload khi can_build=true; bản dự thảo không có payload để gửi.")
         return self

@@ -63,6 +63,8 @@ def catalog():
 def profile_data(with_tool=True):
     return {
         "name": "Agent doanh thu", "description": "Đọc doanh thu theo kỳ",
+        "provider": "CRM", "model": "azure/gpt-4.1-mini",
+        "model_selection_reason": "Đề xuất theo nhãn CRM và yêu cầu đọc doanh thu; chưa có benchmark deployment.",
         "instructions": "Nhận kỳ báo cáo khi chạy, đọc dữ liệu và trả kết quả; báo lỗi nếu đọc thất bại.",
         "tools": [{"name": "read_crm_revenue"}] if with_tool else [], "skills": [],
         "agent_input": {"key": "request", "description": "Kỳ báo cáo cần đọc"},
@@ -146,7 +148,36 @@ class GeneratorTests(unittest.IsolatedAsyncioTestCase):
         payload = json.loads(client.calls[0][1].content)
         self.assertEqual(payload["requirements"]["runtime_inputs"][0]["key"], "period")
         self.assertTrue(payload["creation_feedback"]["can_build"])
+        self.assertIn("azure/crm-gpt-5.4", payload["model_catalog"]["candidates"]["CRM"])
         self.assertNotIn("{{schema}}", client.calls[0][0].content)
+
+    async def test_invalid_model_pair_or_specialized_model_requires_repair(self):
+        for provider, model in (
+            ("Invented", "azure/gpt-4.1-mini"),
+            ("HR", "azure/crm-gpt-5.4"),
+            ("CRM", "not-a-model"),
+            ("VietinBank AI", "text-embedding-3-small"),
+            ("Genie App", "gpt-image-1.5"),
+        ):
+            with self.subTest(provider=provider, model=model):
+                invalid = profile_data()
+                invalid.update(provider=provider, model=model)
+                client = FakeLLM(invalid, profile_data())
+                result = await self.generate(client)
+                self.assertEqual(len(client.calls), 2)
+                self.assertEqual((result.provider, result.model), ("CRM", "azure/gpt-4.1-mini"))
+                self.assertEqual(result.model_parameters, {})
+
+    async def test_model_parameters_are_always_default_and_model_choice_is_required(self):
+        invalid = profile_data()
+        invalid["model_parameters"] = {"temperature": 0.5}
+        with self.assertRaises(ProfileGenerationError):
+            await self.generate(FakeLLM(invalid), profile_max_repairs=0)
+        for key in ("provider", "model", "model_selection_reason"):
+            invalid = profile_data()
+            del invalid[key]
+            with self.assertRaises(ProfileGenerationError):
+                await self.generate(FakeLLM(invalid), profile_max_repairs=0)
 
     async def test_fabricated_missing_or_duplicate_resources_require_repair(self):
         for tools in ([{"name": "imaginary"}], [], [{"name": "read_crm_revenue"}] * 2):
@@ -212,7 +243,7 @@ class PipelineTests(unittest.IsolatedAsyncioTestCase):
                 client = FakeLLM(data, selection, profile_data(case not in {"unsupported", "both"}))
 
                 class Retriever:
-                    async def retrieve(self):
+                    async def retrieve(self, *, include_skills=True):
                         return snapshot
 
                 service = ProfileCreationService(Retriever(), client, Settings())
@@ -238,7 +269,7 @@ class PipelineTests(unittest.IsolatedAsyncioTestCase):
         client = FakeLLM(LLMConnectionError("offline"))
 
         class Retriever:
-            async def retrieve(self):
+            async def retrieve(self, *, include_skills=True):
                 raise AssertionError("Không được đọc catalog sau lỗi parser")
 
         with self.assertRaises(LLMConnectionError):
