@@ -94,6 +94,16 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await skills.get_skill("email-usage")).dependencies[0].name, "email")
         self.assertEqual((await skills.get_skill("genie-task")).dependencies[0].name, "task_tools")
 
+    async def test_all_catalog_profile_merges_mock_and_mygenie_without_duplicates(self):
+        tools, skills = create_mock_catalogs("all")
+        catalog = await ResourceRetriever(tools, skills).retrieve()
+        self.assertEqual(len(catalog.tools), 42)
+        self.assertEqual(len(catalog.skills), 28)
+        self.assertIsNotNone(await tools.get_tool("read_crm_revenue"))
+        self.assertIsNotNone(await tools.get_tool("trinh_ky"))
+        self.assertIsNotNone(await skills.get_skill("monthly_revenue_analysis"))
+        self.assertIsNotNone(await skills.get_skill("email-usage"))
+
     async def test_broken_catalog_is_not_empty_catalog(self):
         with tempfile.TemporaryDirectory() as directory:
             missing = Path(directory) / "missing.json"

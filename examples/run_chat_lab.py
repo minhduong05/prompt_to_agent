@@ -40,8 +40,14 @@ def main() -> None:
         app.dependency_overrides[get_profile_service] = lambda: ProfileCreationService(
             ResourceRetriever(MockToolCatalog(), MockSkillhub()), LabDemoLLM(), settings,
         )
-    logging.info("Chat Lab | mode=%s | http://127.0.0.1:%s/chat-lab | log=%s",
-                 "mock" if args.mock else "live", args.port, log_path)
+        logging.info("Chat Lab | mode=mock | http://127.0.0.1:%s/chat-lab | log=%s", args.port, log_path)
+    else:
+        settings = Settings.from_env()
+        logging.info(
+            "Chat Lab | mode=live | model=%s | timeout=%ss | retries=%s | model_mode=%s | catalog=%s | http://127.0.0.1:%s/chat-lab | log=%s",
+            settings.llm_model, settings.llm_timeout_seconds, settings.llm_max_retries,
+            settings.builder_model_mode, settings.catalog_profile, args.port, log_path,
+        )
     uvicorn.run(app, host="127.0.0.1", port=args.port)
 
 

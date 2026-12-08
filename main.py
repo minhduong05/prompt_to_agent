@@ -3,7 +3,7 @@ from time import perf_counter
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.clients.catalog import CatalogError
@@ -27,6 +27,11 @@ app = FastAPI(
 
 CHAT_LAB = Path(__file__).resolve().parent / "app" / "chat_lab"
 app.mount("/chat-lab/assets", StaticFiles(directory=CHAT_LAB), name="chat-lab-assets")
+
+
+@app.get("/", include_in_schema=False)
+async def root_redirect() -> RedirectResponse:
+    return RedirectResponse(url="/chat-lab")
 
 
 @app.get("/chat-lab", include_in_schema=False)

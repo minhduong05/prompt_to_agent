@@ -113,8 +113,8 @@ class ChatCompletionsClient:
                 f"LLM trả HTTP {status}.",
                 retryable=status in {408, 429, 500, 502, 503, 504},
             ) from None
-        except (URLError, TimeoutError, socket.timeout, OSError, HTTPProtocolError):
-            trace_event("llm.transport_error")
+        except (URLError, TimeoutError, socket.timeout, OSError, HTTPProtocolError) as exc:
+            trace_event("llm.transport_error", error=type(exc).__name__)
             # Không đưa API key, URL hoặc response body vào thông báo lỗi.
             raise LLMConnectionError("Không thể kết nối LLM hoặc đã hết thời gian chờ.", retryable=True) from None
         if len(raw) > 2_000_000:

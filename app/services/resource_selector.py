@@ -189,9 +189,15 @@ class ResourceSelector:
                     row.status = "unknown"
                     row.reason += " Cần xác minh metadata/quyền trước khi xác nhận đáp ứng."
                 elif not set(task.required_capabilities) <= capabilities:
+                    missing_caps = sorted(set(task.required_capabilities) - capabilities)
                     trace_event("selection.capability_mismatch",
-                                unmatched=len(set(task.required_capabilities) - capabilities))
-                    raise ValueError(f"Tài nguyên của task {row.task_id} chưa chứng minh đủ capabilities bắt buộc.")
+                                task_id=row.task_id, unmatched=missing_caps)
+                    raise ValueError(
+                        f"Tài nguyên của task {row.task_id} chưa chứng minh đủ capabilities bắt buộc "
+                        f"(thiếu: {missing_caps}; tài nguyên đã chọn chỉ công bố: {sorted(capabilities)}). "
+                        "Hãy chọn tài nguyên khác công bố đúng capabilities đó, hoặc đổi status sang "
+                        "uncovered (không gắn tool) nếu catalog không hỗ trợ, hoặc unknown nếu cần xác minh."
+                    )
             if row.status == "unknown":
                 issues.append(SelectionIssue(
                     task_id=row.task_id, code="COVERAGE_UNVERIFIED",

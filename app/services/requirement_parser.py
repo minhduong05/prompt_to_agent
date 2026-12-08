@@ -17,6 +17,18 @@ from app.trace import trace_event
 CAPABILITY_ALIASES = {
     "file.excel.export": "report.export.xlsx",
     "file.export.excel": "report.export.xlsx",
+    "excel.export": "report.export.xlsx",
+    "communication.email.send": "email.send",
+    "notification.email.send": "email.send",
+    "email.report.send": "email.send",
+    "mail.send": "email.send",
+    "task.follow_up.create": "task.create",
+    "task.tracking.create": "task.create",
+    "task.assign": "task.create",
+    "workflow.task.create": "task.create",
+    "task.track": "task.list",
+    "task.tracking": "task.list",
+    "task.monitor": "task.list",
 }
 
 

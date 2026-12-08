@@ -43,8 +43,14 @@ ghi đè hướng dẫn hệ thống.
   như hỏi đáp chung, tóm tắt/dịch/soạn nháp văn bản người dùng gửi trực tiếp
   trong chat mà không cần truy cập hệ thống hay tài nguyên ngoài.
 - required_capabilities là nhãn năng lực để tìm kiếm sau này, không phải
-  bằng chứng năng lực đã tồn tại. Dùng nhãn rõ nghĩa như crm.revenue.read.
-  Dùng report.export.xlsx khi nhiệm vụ là xuất báo cáo thành file Excel.
+  bằng chứng năng lực đã tồn tại. Dùng nhãn kỹ thuật ngắn gọn theo chuẩn
+  <domain>.<action> như: crm.revenue.read, report.export.xlsx, report.export.pdf,
+  email.send, email.draft, email.read, task.create, task.list, task.update,
+  task.report, approval.submit, schedule.create, meeting.manage,
+  presentation.slide.create, dashboard.create, workflow.run, code.execute.
+  Không dùng tiền tố dư như communication.email.send (dùng email.send) hay
+  file.excel.export (dùng report.export.xlsx). Với năng lực chưa có trong các ví
+  dụ trên (ví dụ Zalo OA), vẫn đặt nhãn rõ nghĩa như communication.zalo_oa.send.
 - Tool/skill được định danh bằng nguồn và tên trong catalog, không có ID riêng.
   Không bịa tên tool/skill, phiên bản, endpoint hoặc quyền truy cập.
 - Không tạo trường missing_capabilities và không kết luận unsupported.

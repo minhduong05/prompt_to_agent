@@ -54,7 +54,7 @@ class Settings:
     builder_model_mode: str = "default"
     builder_default_provider: str = ""
     builder_default_model: str = ""
-    catalog_profile: str = "mock"
+    catalog_profile: str = "all"
     conversation_db_path: Path = Path(".conversation-data/conversations.sqlite3")
 
     def __post_init__(self) -> None:
@@ -64,8 +64,8 @@ class Settings:
             raise ValueError("PTA_BUILDER_MODEL_MODE phải là default hoặc catalog.")
         if bool(self.builder_default_provider) != bool(self.builder_default_model):
             raise ValueError("PTA_BUILDER_DEFAULT_PROVIDER và PTA_BUILDER_DEFAULT_MODEL phải đặt cùng nhau hoặc cùng để trống.")
-        if self.catalog_profile not in {"mock", "mygenie"}:
-            raise ValueError("PTA_CATALOG_PROFILE phải là mock hoặc mygenie.")
+        if self.catalog_profile not in {"mock", "mygenie", "all"}:
+            raise ValueError("PTA_CATALOG_PROFILE phải là mock, mygenie hoặc all.")
         for limit in (self.max_tools, self.max_skills):
             if limit is not None and (type(limit) is not int or limit < 0):
                 raise ValueError("Giới hạn tool/skill phải là None hoặc số nguyên không âm.")
@@ -123,6 +123,6 @@ class Settings:
             builder_model_mode=os.getenv("PTA_BUILDER_MODEL_MODE", "default").strip().lower(),
             builder_default_provider=os.getenv("PTA_BUILDER_DEFAULT_PROVIDER", "").strip(),
             builder_default_model=os.getenv("PTA_BUILDER_DEFAULT_MODEL", "").strip(),
-            catalog_profile=os.getenv("PTA_CATALOG_PROFILE", "mock").strip().lower(),
+            catalog_profile=os.getenv("PTA_CATALOG_PROFILE", "all").strip().lower(),
             conversation_db_path=Path(os.getenv("PTA_CONVERSATION_DB_PATH", ".conversation-data/conversations.sqlite3")),
         )

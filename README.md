@@ -58,9 +58,9 @@ Biến, đầu vào/đầu ra và ràng buộc được chuyển vào instructio
 - `PTA_BUILDER_MODEL_MODE=catalog`: LLM chọn từ `app/catalogs/builder_models.json`
   theo giao diện MyGenie (1 provider `VietinBank AI` với 2 model chat hợp lệ
   `azure/gpt-4.1-mini`, `azure/gpt-5.4`; loại trừ 2 model embedding).
-- `PTA_CATALOG_PROFILE=mock` (mặc định: 30 tools, 20 skills) hoặc
-  `PTA_CATALOG_PROFILE=mygenie` (12 nhóm MCP Server Tools & 8 Public Skills đối
-  chiếu từ ảnh giao diện MyGenie).
+- `PTA_CATALOG_PROFILE=all` (mặc định: gộp đủ 42 tools & 28 skills), `mock`
+  (30 tools, 20 skills) hoặc `mygenie` (12 nhóm MCP Server Tools & 8 Public
+  Skills đối chiếu từ ảnh giao diện MyGenie).
 
 ## Skill
 
