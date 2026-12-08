@@ -38,7 +38,7 @@ Chính sách lựa chọn là chọn đủ tài nguyên cần thiết, tránh ch
 Mặc định không có trần số lượng; vẫn kiểm tra phụ thuộc và mức đáp ứng.
 
 `ProfileGenerator` dùng `system.md`, `profile_generation.md` và JSON Schema
-của AgentProfile. Ngữ cảnh gồm prompt gốc, ParsedRequirements, tài nguyên đã
+của AgentProfile. Ngữ cảnh gồm tin nhắn mới nhất, ParsedRequirements, tài nguyên đã
 chọn, metadata, task coverage và creation_feedback do server tạo. Có timeout,
 giới hạn ngữ cảnh và số lượt sửa. Server kiểm tra tập tham chiếu tài nguyên,
 placeholder và gắn lại metadata từ snapshot; thêm cảnh báo cho bản dự thảo.
@@ -46,20 +46,28 @@ Các kiểm tra này không chứng minh toàn bộ nội dung instructions đú
 
 ### Chọn provider/model của agent
 
-`app/catalogs/builder_models.json` lưu nguyên 48 cặp thuộc 5 provider do người
-dùng cung cấp. Cùng một tên model trong nhiều provider vẫn là các lựa chọn riêng;
-không chuẩn hóa hoặc gộp alias có/không có tiền tố azure/.
+`app/catalogs/builder_models.json` lưu cả cặp mặc định (`default_model`:
+`MyOpenAI` / `gpt-4.1-mini`) lẫn danh sách thực tế trên giao diện MyGenie Agent
+Builder (chỉ 1 provider `VietinBank AI` gồm 4 model: `azure/gpt-4.1-mini`,
+`azure/gpt-5.4`, `azure/text-embedding-3-small`, `text-embedding-3-small`).
+
+Hai chế độ chọn model đích (`PTA_BUILDER_MODEL_MODE`):
+- `default` (mặc định): luôn dùng cặp mặc định của Builder API (`MyOpenAI` /
+  `gpt-4.1-mini`, có thể đổi bằng `PTA_BUILDER_DEFAULT_PROVIDER` và
+  `PTA_BUILDER_DEFAULT_MODEL`) để tương thích ngay với `POST /api/agents`.
+- `catalog`: LLM chọn giữa các model chat hợp lệ của `VietinBank AI`
+  (`azure/gpt-4.1-mini`, `azure/gpt-5.4`); 2 model embedding bị loại khỏi ứng viên.
+
 Trong cùng lần sinh profile, LLM nhận danh sách ứng viên và chọn provider/model
 cùng lý do ngắn gọn (`model_selection_reason`, chỉ là metadata nội bộ). Server
-kiểm tra cặp đó nằm trong catalog; lựa chọn sai phải sửa theo giới hạn hiện có.
+kiểm tra cặp đó theo chế độ hiện hành; lựa chọn sai phải sửa theo giới hạn hiện có.
 `model_parameters` luôn `{}`, không cho LLM tự đặt tham số.
 
 Danh sách loại trừ trong file catalog tạm ngăn model có tên thuộc nhóm embedding
-và tạo ảnh làm model điều khiển agent; không xóa chúng khỏi danh sách gốc. Đây là
+làm model điều khiển agent; không xóa chúng khỏi danh sách gốc. Đây là
 chính sách dựa trên tên, chưa xác minh deployment của Builder. Catalog chưa có
 benchmark, giá, tốc độ, quyền truy cập hay metadata gọi tool. LLM chỉ đề xuất
-phù hợp theo thông tin hiện có, không thể chứng minh cặp nào tốt nhất. Không coi
-nhãn CRM/HR là bằng chứng fine-tune, quyền hoặc kết nối tới hệ thống nghiệp vụ.
+phù hợp theo thông tin hiện có, không thể chứng minh cặp nào tốt nhất.
 
 Không có lượt gọi riêng để chọn hoặc thử model ứng viên. Việc chọn model đích
 không thay đổi `PTA_LLM_*` đang dùng để phân tích và sinh JSON. Unit test chỉ
@@ -94,20 +102,20 @@ minh với năng lực đã xác nhận thiếu. Status ưu tiên needs_clarific
 thiếu thông tin, rồi unsupported khi thiếu năng lực bắt buộc, rồi
 needs_clarification khi còn xác minh bắt buộc; còn lại ready.
 
-API `POST /v1/agent-profiles` nhận `{"prompt": "...", "clarifications": []}` và chạy pipeline thật
-với LLM trong .env; đã bỏ demo_case. Catalog vẫn là fixture mẫu (30 tool,
+API `POST /v1/agent-profiles` nhận `conversation_id` và `message`.
+Parser đọc tin mới cùng toàn bộ lịch sử đã lưu theo ID, bản yêu cầu hiện
+hành và câu hỏi gần nhất. Nếu còn thông tin
+cấu hình cần làm rõ, API lưu ngữ cảnh và trả `assistant_message` ngay trước
+bước lấy catalog. Nếu đã đủ thông tin, pipeline chọn tài nguyên và sinh
+profile. Demo dùng cùng luồng với API.
+
+API chạy với LLM trong .env. Catalog vẫn là fixture mẫu (30 tool,
 20 skill có sẵn nhưng tắt mặc định), không kết nối hoặc thực thi MCP. `ready`/`can_build` chỉ xác nhận
 đủ điều kiện cấu hình theo catalog, chưa kiểm tra chạy tool hoặc quyền truy
 cập hệ thống thực tế. binding_ref/content_ref chưa có vẫn được giữ null.
 Lỗi kỹ thuật LLM trả HTTP 502; thiếu cấu hình hoặc lỗi catalog trả 503,
-không đổi thành unsupported. Profile bị chặn vẫn được sinh dưới dạng dự thảo.
-
-Khi phản hồi cần bổ sung, gửi lại prompt gốc cùng toàn bộ các câu trả lời còn
-hiệu lực trong clarifications: mỗi phần tử có field, answer và task_id tùy chọn.
-Không có session hoặc lưu lịch sử phía server; UI/client giữ các câu trả lời.
-Khi sửa cùng field/task, thay giá trị cũ thay vì thêm bản trùng. Parser đánh giá
-lại yêu cầu với các câu trả lời, không tự xóa điểm chặn chỉ vì field đã xuất hiện.
-Thông tin đã giải quyết không hỏi lại; thông tin chưa đủ vẫn giữ trong feedback.
+không đổi thành unsupported. Nếu điểm chặn xuất hiện ở bước kiểm tra catalog,
+profile vẫn được sinh dưới dạng dự thảo và payload là null.
 Các tình huống này được test với LLM giả lập, chưa đánh giá chất lượng LLM thật.
 
 Test an toàn không dùng API key, sinh file JSON có thể xem ngay:

@@ -1,6 +1,25 @@
 from typing import Annotated, Any, Literal
 from pydantic import BaseModel, Field
 
+BuilderCategory = Literal[
+    "General",
+    "Search & Research",
+    "Documents & Content",
+    "Data & Analysis",
+    "Communication",
+    "Meetings & Scheduling",
+    "Reporting & Presentation",
+    "Planning & Decision Support",
+    "Workflow & Automation",
+    "Marketing",
+    "Sales & Customer Service",
+    "Credit & Lending",
+    "Risk & Compliance",
+    "Finance & Accounting",
+    "Legal & Procurement",
+    "IT",
+]
+
 
 class KeyDescription(BaseModel):
     key: str = Field(min_length=1)
@@ -39,6 +58,10 @@ class AgentProfile(BaseModel):
 
     name: str = Field(min_length=1)
     description: str = Field(min_length=1)
+    category: BuilderCategory = Field(
+        default="General",
+        description="Danh mục gợi ý theo giao diện MyGenie Agent Builder; metadata nội bộ.",
+    )
     instructions: str = Field(min_length=1)
     provider: str = Field(min_length=1)
     model: str = Field(min_length=1)

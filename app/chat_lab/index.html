@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Prompt-to-Agent · Chat Lab</title>
+  <link rel="stylesheet" href="/chat-lab/assets/lab.css">
+  <script defer src="/chat-lab/assets/lab.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="mark" aria-hidden="true">✳</span><span>Prompt-to-Agent<span class="edition">Chat Lab</span></span></div>
+    <button class="new-chat" id="new-chat" type="button"><span aria-hidden="true">＋</span> Chat mới</button>
+  </header>
+  <main class="workspace">
+    <section class="conversation" aria-labelledby="chat-title">
+      <div class="panel-top">
+        <div><h1 id="chat-title">Hội thoại kiểm thử</h1><p>Mô phỏng nền tảng chatbot</p></div>
+        <span class="revision" id="revision">Chưa có lượt</span>
+      </div>
+      <div class="messages" id="messages" aria-live="polite" aria-relevant="additions">
+        <div class="intro" id="intro">
+          <span class="intro-icon" aria-hidden="true">✳</span>
+          <h2>Bạn muốn tạo agent nào?</h2>
+          <p>Nhập yêu cầu như khi chat. Nếu cần làm rõ, hãy trả lời trong cùng cuộc hội thoại.</p>
+          <div class="samples">
+            <button id="sample" class="sample" type="button"><span><strong>Yêu cầu mẫu · CRM → Excel</strong><span>Đọc doanh thu CRM theo kỳ và xuất Excel.</span></span><span aria-hidden="true">↗</span></button>
+            <button id="sample-qa" class="sample" type="button"><span><strong>Yêu cầu mẫu · Hỏi đáp (tools: [])</strong><span>Tạo trợ lý VietinBank hỏi đáp tiếng Việt có dấu.</span></span><span aria-hidden="true">↗</span></button>
+          </div>
+        </div>
+      </div>
+      <form id="composer" class="composer">
+        <div class="compose-box">
+          <label class="sr-only" for="message">Tin nhắn</label>
+          <textarea id="message" rows="2" maxlength="12000" placeholder="Nhập yêu cầu hoặc câu trả lời…" required></textarea>
+          <button id="send" class="send" type="submit">Gửi <span aria-hidden="true">↑</span></button>
+        </div>
+        <div class="compose-footer"><span id="activity">Sẵn sàng</span><span>Enter để gửi · Shift + Enter để xuống dòng</span></div>
+      </form>
+    </section>
+    <aside class="inspector" aria-labelledby="inspector-title">
+      <div class="inspector-top">
+        <div class="inspector-symbol" aria-hidden="true">›_</div>
+        <div><h2 id="inspector-title">Theo dõi API</h2><p>POST /v1/agent-profiles</p></div>
+      </div>
+      <dl class="metadata">
+        <div><dt>Conversation ID</dt><dd id="conversation-id"></dd></div>
+        <div><dt>Trace ID</dt><dd id="trace-id">—</dd></div>
+      </dl>
+      <dl class="metrics"><div><dt>HTTP</dt><dd id="http">—</dd></div><div><dt>Thời gian</dt><dd id="elapsed">—</dd></div><div><dt>Lượt gọi LLM</dt><dd id="calls">—</dd></div></dl>
+      <div class="inspection-picker" aria-label="Nội dung JSON">
+        <button type="button" data-view="request" aria-pressed="true">Request</button>
+        <button type="button" data-view="response" aria-pressed="false">Response</button>
+        <button type="button" data-view="payload" aria-pressed="false">Builder JSON</button>
+        <button type="button" id="copy-curl" class="copy-curl" disabled>Copy curl</button>
+      </div>
+      <pre id="inspection" aria-label="Dữ liệu JSON">Gửi tin nhắn để xem request.</pre>
+      <div class="turns"><label for="turn-picker">Lượt gửi</label><select id="turn-picker" disabled><option>Chưa có request</option></select></div>
+    </aside>
+  </main>
+</body>
+</html>

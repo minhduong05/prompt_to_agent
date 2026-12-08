@@ -1,0 +1,122 @@
+[
+  {
+    "source": "tool_market",
+    "name": "col_mcp",
+    "description": "Bộ công cụ MCP từ col_mcp trên MyGenie Agent Builder (dữ liệu mô phỏng đối chiếu từ giao diện UI, chưa kết nối MCP thật).",
+    "version": "1.0.0",
+    "capabilities": ["mcp.col.execute", "internal.data.query"],
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "dashboard",
+    "description": "Bộ công cụ tạo và tra cứu bảng điều khiển/biểu đồ tổng quan từ MCP server dashboard trên MyGenie.",
+    "version": "1.0.0",
+    "capabilities": ["dashboard.read", "dashboard.create", "report.chart.create"],
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "email",
+    "description": "Bộ công cụ email trên MyGenie hỗ trợ tra cứu thư, soạn/lưu nháp và gửi email (mail_send).",
+    "version": "1.0.0",
+    "capabilities": ["email.read", "email.draft", "email.send"],
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "gen_file",
+    "description": "Bộ công cụ sinh và xuất tệp tin (Excel, PDF, DOCX, CSV) từ MCP server gen_file trên MyGenie.",
+    "version": "1.0.0",
+    "capabilities": ["file.generate", "report.export.xlsx", "report.export.pdf", "report.export.docx", "report.export.csv"],
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "get_timezone_tool",
+    "description": "Công cụ lấy múi giờ và thời gian hiện tại theo khu vực từ MCP server get_timezone_tool trên MyGenie.",
+    "version": "1.0.0",
+    "capabilities": ["time.timezone.get", "time.current.get"],
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "meeting",
+    "description": "Bộ công cụ hỗ trợ quản lý, tra cứu và tổng hợp thông tin cuộc họp trên MyGenie.",
+    "version": "1.0.0",
+    "capabilities": ["meeting.manage", "meeting.schedule", "meeting.summary"],
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "sandbox",
+    "description": "Môi trường thực thi mã (Python/pandas/xử lý dữ liệu) an toàn từ MCP server sandbox trên MyGenie.",
+    "version": "1.0.0",
+    "capabilities": ["code.execute", "data.analyze", "data.pandas.process"],
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "schedule_tool",
+    "description": "Bộ công cụ đặt lịch, lập lịch định kỳ và nhắc việc từ MCP server schedule_tool trên MyGenie.",
+    "version": "1.0.0",
+    "capabilities": ["schedule.create", "schedule.manage", "reminder.create"],
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "slide",
+    "description": "Bộ công cụ tạo và chỉnh sửa bài thuyết trình (slide/PPTX) từ MCP server slide trên MyGenie.",
+    "version": "1.0.0",
+    "capabilities": ["presentation.slide.create", "report.export.pptx"],
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "task_tools",
+    "description": "Bộ công cụ quản lý và giao việc cho cán bộ VietinBank (tra cứu nhân sự/đơn vị, tạo việc, xem danh sách, báo cáo, sửa đổi, đánh giá).",
+    "version": "1.0.0",
+    "capabilities": ["task.create", "task.list", "task.update", "task.report", "staff.directory.read"],
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "trinh_ky",
+    "description": "Bộ công cụ hỗ trợ quy trình trình ký hồ sơ/văn bản nội bộ VietinBank từ MCP server trinh_ky.",
+    "version": "1.0.0",
+    "capabilities": ["approval.submit", "approval.status.read", "document.sign.route"],
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  },
+  {
+    "source": "tool_market",
+    "name": "workflow",
+    "description": "Bộ công cụ kích hoạt và điều phối quy trình tự động hóa (workflow) từ MCP server workflow trên MyGenie.",
+    "version": "1.0.0",
+    "capabilities": ["workflow.run", "workflow.manage", "automation.trigger"],
+    "dependencies": [],
+    "required_permissions": [],
+    "availability": "available"
+  }
+]

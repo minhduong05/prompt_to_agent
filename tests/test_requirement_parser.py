@@ -58,9 +58,18 @@ class FakeClient:
 
 
 class ParserTests(unittest.IsolatedAsyncioTestCase):
+    async def test_excel_capability_aliases_match_catalog_without_duplicates(self):
+        data = requirements_data()
+        data["tasks"][0]["required_capabilities"] = [
+            "file.excel.export", "report.export.xlsx", "file.export.excel", "crm.revenue.read",
+        ]
+        client = FakeClient(json.dumps(data))
+        result = await RequirementParser(client=client).parse_turn("Xuất Excel")
+        self.assertEqual(result.tasks[0].required_capabilities, ["report.export.xlsx", "crm.revenue.read"])
+
     async def test_valid_response_preserves_runtime_inputs_and_clarification(self):
         client = FakeClient(json.dumps(requirements_data()))
-        result = await RequirementParser(client=client).parse("Tạo agent báo cáo")
+        result = await RequirementParser(client=client).parse_turn("Tạo agent báo cáo")
         self.assertEqual(result.runtime_inputs[0].key, "period")
         self.assertEqual(result.missing_information[0].field, "crm_system")
         self.assertNotIn("missing_capabilities", result.model_dump())
@@ -69,14 +78,17 @@ class ParserTests(unittest.IsolatedAsyncioTestCase):
     async def test_shared_system_and_stage_prompt_are_sent_as_system_message(self):
         prompt = "Yêu cầu gốc cần được giữ riêng"
         client = FakeClient(json.dumps(requirements_data()))
-        await RequirementParser(client=client).parse(prompt)
+        await RequirementParser(client=client).parse_turn(prompt)
         messages = client.calls[0]
         self.assertEqual(messages[0].role, "system")
         self.assertIn("Listing 9", messages[0].content)
         self.assertIn("GIAI ĐOẠN: PHÂN TÍCH YÊU CẦU", messages[0].content)
         self.assertIn('"ParsedRequirements"', messages[0].content)
         self.assertEqual(messages[1].role, "user")
-        self.assertEqual(json.loads(messages[1].content), {"prompt": prompt})
+        self.assertEqual(json.loads(messages[1].content), {
+            "message": prompt, "history": [], "previous_requirements": None,
+            "previous_assistant_message": None,
+        })
 
     def test_requirement_prompt_examples_match_current_schema(self):
         path = Path(__file__).resolve().parents[1] / "app" / "prompts" / "requirements.md"
@@ -89,7 +101,7 @@ class ParserTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_invalid_json_is_repaired_with_original_request(self):
         client = FakeClient("not JSON", json.dumps(requirements_data()))
-        await RequirementParser(client=client).parse("Original request")
+        await RequirementParser(client=client).parse_turn("Original request")
         self.assertEqual(len(client.calls), 2)
         self.assertEqual(client.calls[1][1], client.calls[0][1])
         self.assertEqual(client.calls[1][-2].role, "assistant")
@@ -98,14 +110,14 @@ class ParserTests(unittest.IsolatedAsyncioTestCase):
         invalid = requirements_data()
         invalid["missing_information"][0]["task_id"] = "unknown"
         client = FakeClient(json.dumps(invalid), json.dumps(requirements_data()))
-        await RequirementParser(client=client).parse("Demo")
+        await RequirementParser(client=client).parse_turn("Demo")
         errors = json.loads(client.calls[1][-1].content.split("Lỗi: ", 1)[1])
         self.assertIn("unknown", errors[0]["message"])
 
     async def test_repair_budget_is_bounded(self):
         client = FakeClient("bad", "bad", "bad")
         with self.assertRaises(RequirementParsingError):
-            await RequirementParser(client=client).parse("Demo")
+            await RequirementParser(client=client).parse_turn("Demo")
         self.assertEqual(len(client.calls), 3)
 
     async def test_network_failure_is_not_a_business_result_or_repair(self):
@@ -114,7 +126,7 @@ class ParserTests(unittest.IsolatedAsyncioTestCase):
                 raise LLMConnectionError("Unavailable")
 
         with self.assertRaises(LLMConnectionError):
-            await RequirementParser(client=BrokenClient()).parse("Demo")
+            await RequirementParser(client=BrokenClient()).parse_turn("Demo")
 
     async def test_total_timeout(self):
         class SlowClient:
@@ -122,7 +134,7 @@ class ParserTests(unittest.IsolatedAsyncioTestCase):
                 await asyncio.Event().wait()
 
         with self.assertRaises(RequirementParsingError):
-            await RequirementParser(client=SlowClient(), settings=Settings(parser_timeout_seconds=0.01)).parse("Demo")
+            await RequirementParser(client=SlowClient(), settings=Settings(parser_timeout_seconds=0.01)).parse_turn("Demo")
 
     def test_forbidden_fields_and_wrong_types_are_rejected(self):
         for change in [

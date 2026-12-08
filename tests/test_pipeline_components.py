@@ -5,7 +5,7 @@ import unittest
 
 from app.clients.mock_catalog import MockSkillhub, MockToolCatalog
 from app.config import Settings
-from app.schemas.requests import CreateProfileRequest
+from app.schemas.requests import ConversationTurnRequest
 from app.services.requirement_parser import RequirementParser
 from app.services.resource_retriever import ResourceRetriever
 from app.services.resource_selector import ResourceSelector
@@ -32,13 +32,13 @@ class PipelineComponentsTests(unittest.IsolatedAsyncioTestCase):
                     "uncovered_task_ids": [],
                 })
 
-        request = CreateProfileRequest(prompt="  Tạo agent đọc doanh thu CRM  ")
+        request = ConversationTurnRequest(conversation_id="chat", message="  Tạo agent đọc doanh thu CRM  ")
         settings, client = Settings(), FakeLLM()
-        requirements = await RequirementParser(client, settings).parse(request.prompt)
+        requirements = await RequirementParser(client, settings).parse_turn(request.message)
         catalog = await ResourceRetriever(MockToolCatalog(), MockSkillhub()).retrieve()
         result = await ResourceSelector(client, settings).select(requirements, catalog)
         self.assertEqual(len(client.calls), 2)
-        self.assertEqual(json.loads(client.calls[0][1].content)["prompt"], request.prompt)
+        self.assertEqual(json.loads(client.calls[0][1].content)["message"], request.message)
         selector_input = json.loads(client.calls[1][1].content)
         self.assertEqual(selector_input["requirements"], requirements.model_dump(mode="json"))
         self.assertEqual(selector_input["catalog"], catalog.model_dump(mode="json"))

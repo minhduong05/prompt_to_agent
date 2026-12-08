@@ -51,10 +51,21 @@ class Settings:
     profile_max_input_chars: int = 120_000
     llm_json_mode: bool = False
     builder_skills_mode: str = "none"
+    builder_model_mode: str = "default"
+    builder_default_provider: str = ""
+    builder_default_model: str = ""
+    catalog_profile: str = "mock"
+    conversation_db_path: Path = Path(".conversation-data/conversations.sqlite3")
 
     def __post_init__(self) -> None:
         if self.builder_skills_mode not in {"none", "native"}:
             raise ValueError("PTA_BUILDER_SKILLS_MODE phải là none hoặc native.")
+        if self.builder_model_mode not in {"default", "catalog"}:
+            raise ValueError("PTA_BUILDER_MODEL_MODE phải là default hoặc catalog.")
+        if bool(self.builder_default_provider) != bool(self.builder_default_model):
+            raise ValueError("PTA_BUILDER_DEFAULT_PROVIDER và PTA_BUILDER_DEFAULT_MODEL phải đặt cùng nhau hoặc cùng để trống.")
+        if self.catalog_profile not in {"mock", "mygenie"}:
+            raise ValueError("PTA_CATALOG_PROFILE phải là mock hoặc mygenie.")
         for limit in (self.max_tools, self.max_skills):
             if limit is not None and (type(limit) is not int or limit < 0):
                 raise ValueError("Giới hạn tool/skill phải là None hoặc số nguyên không âm.")
@@ -109,4 +120,9 @@ class Settings:
             profile_max_input_chars=int(os.getenv("PTA_PROFILE_MAX_INPUT_CHARS", "120000")),
             llm_json_mode=json_mode == "true",
             builder_skills_mode=os.getenv("PTA_BUILDER_SKILLS_MODE", "none").strip().lower(),
+            builder_model_mode=os.getenv("PTA_BUILDER_MODEL_MODE", "default").strip().lower(),
+            builder_default_provider=os.getenv("PTA_BUILDER_DEFAULT_PROVIDER", "").strip(),
+            builder_default_model=os.getenv("PTA_BUILDER_DEFAULT_MODEL", "").strip(),
+            catalog_profile=os.getenv("PTA_CATALOG_PROFILE", "mock").strip().lower(),
+            conversation_db_path=Path(os.getenv("PTA_CONVERSATION_DB_PATH", ".conversation-data/conversations.sqlite3")),
         )

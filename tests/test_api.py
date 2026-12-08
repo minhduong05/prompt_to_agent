@@ -2,13 +2,18 @@
 
 import asyncio
 import json
+import sqlite3
 import unittest
+from contextlib import closing
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from app.clients.catalog import CatalogError
-from app.clients.llm import LLMConfigurationError, LLMConnectionError
-from app.schemas.profile import AgentProfile, KeyDescription
-from app.schemas.builder import BuilderAgentPayload
-from app.schemas.responses import CreateProfileResponse, CreationFeedback, MissingInformation
+from app.clients.llm import ChatMessage, LLMConfigurationError, LLMConnectionError
+from app.schemas.requirements import ParsedRequirements
+from app.schemas.responses import MissingInformation
+from app.services.conversation_store import ConversationConflictError, ConversationState, ConversationStore
 from main import app, get_profile_service
 
 
@@ -39,79 +44,24 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
     def tearDown(self):
         app.dependency_overrides.clear()
 
-    async def test_response_comes_from_service_with_normalized_prompt(self):
-        for blocked in (False, True):
-            information = [MissingInformation(field="crm", reason="Unknown CRM", question="Which CRM?")] if blocked else []
-            feedback = CreationFeedback(
-                can_build=not blocked, missing_information=information, user_message="Service feedback",
-            )
-            response = CreateProfileResponse(
-                request_id="request-123", status=feedback.status, creation_feedback=feedback,
-                builder_payload=None if blocked else BuilderAgentPayload(
-                    name="Service profile", description="Service description", instructions="Service instructions",
-                    provider="CRM", model="azure/gpt-4.1-mini", tools=[],
-                    conversation_starters=["Start"],
-                ),
-                profile=AgentProfile(
-                    provider="CRM", model="azure/gpt-4.1-mini",
-                    model_selection_reason="Test model selection, no real API call.",
-                    name="Service profile", description="Service description", instructions="Service instructions",
-                    agent_input=KeyDescription(key="request", description="Request"),
-                    agent_output=KeyDescription(key="result", description="Result"),
-                ),
-            )
-
-            class FakeService:
-                async def create(self, prompt, clarifications=None):
-                    self.prompt = prompt
-                    return response
-
-            service = FakeService()
-            app.dependency_overrides[get_profile_service] = lambda: service
-            status, data = await call_api({"prompt": "  Read CRM  "})
-            self.assertEqual(status, 200)
-            self.assertEqual(service.prompt, "Read CRM")
-            self.assertEqual(data, response.model_dump(mode="json"))
-
     async def test_bad_input_does_not_call_service(self):
         class UnusedService:
-            async def create(self, prompt, clarifications=None):
+            async def create_from_turn(self, request):
                 raise AssertionError("Invalid request must not reach the service")
 
         app.dependency_overrides[get_profile_service] = lambda: UnusedService()
-        for body in ({}, {"prompt": "   "}, {"prompt": "x" * 12001}):
+        for body in (
+            {},
+            {"prompt": "old format"},
+            {"messages": [{"role": "user", "content": "old format"}]},
+            {"conversation_id": "chat", "message": "   "},
+            {"conversation_id": "   ", "message": "request"},
+            {"conversation_id": "chat", "message": "x" * 12001},
+            {"conversation_id": "chat", "message": "request", "clarifications": []},
+        ):
             with self.subTest(body_length=len(str(body))):
                 status, _ = await call_api(body)
                 self.assertEqual(status, 422)
-
-    async def test_api_clarification_roundtrip_returns_only_ready_builder_payload(self):
-        from app.clients.mock_catalog import MockSkillhub, MockToolCatalog
-        from app.config import Settings
-        from app.services.profile_creation import ProfileCreationService
-        from app.services.resource_retriever import ResourceRetriever
-        from examples.builder_payload_demo import DemoLLM, PROMPT
-
-        client = DemoLLM()
-        service = ProfileCreationService(
-            ResourceRetriever(MockToolCatalog(), MockSkillhub()), client, Settings(),
-        )
-        app.dependency_overrides[get_profile_service] = lambda: service
-        status, first = await call_api({"prompt": PROMPT})
-        self.assertEqual(status, 200)
-        self.assertEqual(first["status"], "needs_clarification")
-        self.assertIsNone(first["builder_payload"])
-        self.assertIsNone(first["profile"]["skills"])
-        answers = [{"task_id": "read", "field": "crm_system", "answer": "CRM nội bộ VietinBank"}]
-        status, ready = await call_api({"prompt": PROMPT, "clarifications": answers})
-        self.assertEqual(status, 200)
-        self.assertEqual(ready["status"], "ready")
-        self.assertEqual(set(ready["builder_payload"]), {
-            "name", "description", "instructions", "provider", "model", "model_parameters",
-            "tools", "conversation_starters",
-        })
-        self.assertEqual(json.loads(client.calls[3][1].content)["clarifications"], answers)
-        self.assertIn("CRM nội bộ VietinBank", ready["builder_payload"]["instructions"])
-        self.assertIsNone(ready["profile"]["skills"])
 
     async def test_technical_errors_are_not_business_feedback_or_secret_leaks(self):
         for exception, expected in (
@@ -120,27 +70,191 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
             (CatalogError("sensitive-upstream-detail"), 503),
         ):
             class BrokenService:
-                async def create(self, prompt, clarifications=None):
+                async def create_from_turn(self, request):
                     raise exception
 
             app.dependency_overrides[get_profile_service] = lambda: BrokenService()
-            status, data = await call_api({"prompt": "Read CRM"})
+            status, data = await call_api({"conversation_id": "chat", "message": "Read CRM"})
             self.assertEqual(status, expected)
             self.assertNotIn("sensitive-upstream-detail", json.dumps(data))
             self.assertNotIn("profile", data)
+
+    async def test_conversation_questions_and_profile_updates_use_the_same_request(self):
+        from app.clients.mock_catalog import MockSkillhub, MockToolCatalog
+        from app.config import Settings
+        from app.services.profile_creation import ProfileCreationService
+        from app.services.resource_retriever import ResourceRetriever
+        from examples.builder_payload_demo import DemoLLM, PROMPT
+
+        class TurnLLM(DemoLLM):
+            async def generate(self, messages):
+                context = json.loads(messages[1].content)
+                result = json.loads(await super().generate(messages))
+                if "previous_requirements" not in context:
+                    return json.dumps(result)
+                previous = context["previous_requirements"]
+                if previous:
+                    result = previous
+                    result["missing_information"] = []
+                    crm = context["message"]
+                    if crm == "Quay lại CRM lúc đầu":
+                        crm = next(item["content"] for item in context["history"]
+                                   if item["role"] == "user" and item["content"].startswith("CRM "))
+                    result["constraints"] = ["Chỉ đọc", f"Nguồn CRM: {crm}"]
+                return json.dumps(result)
+
+        with TemporaryDirectory() as directory:
+            settings = Settings(conversation_db_path=Path(directory) / "conversation.sqlite3")
+            client = TurnLLM()
+
+            def service():
+                return ProfileCreationService(ResourceRetriever(MockToolCatalog(), MockSkillhub()), client, settings)
+
+            app.dependency_overrides[get_profile_service] = service
+            with patch.object(ResourceRetriever, "retrieve", side_effect=AssertionError("Catalog called too early")):
+                status, initial = await call_api({"conversation_id": "a", "message": PROMPT})
+            self.assertEqual(status, 200)
+            self.assertEqual(initial["conversation_id"], "a")
+            self.assertEqual(initial["revision"], 1)
+            self.assertEqual(initial["status"], "needs_clarification")
+            self.assertEqual(initial["assistant_message"]["role"], "assistant")
+            self.assertIsNone(initial["profile"])
+            self.assertEqual(len(client.calls), 1)
+            self.assertIsNone(initial["builder_payload"])
+
+            status, resolved = await call_api({"conversation_id": "a", "message": "  CRM VietinBank  "})
+            self.assertEqual(status, 200)
+            self.assertEqual(resolved["revision"], 2)
+            self.assertIn("CRM VietinBank", resolved["builder_payload"]["instructions"])
+            context = json.loads(client.calls[1][1].content)
+            self.assertEqual(context["message"], "CRM VietinBank")
+            self.assertEqual(context["history"], [
+                {"role": "user", "content": PROMPT}, initial["assistant_message"],
+            ])
+            self.assertEqual(context["previous_assistant_message"], initial["assistant_message"]["content"])
+            self.assertEqual(context["previous_requirements"]["tasks"][1]["id"], "export")
+
+            status, revised = await call_api({"conversation_id": "a", "message": "CRM Techcombank"})
+            self.assertEqual(status, 200)
+            self.assertEqual(revised["revision"], 3)
+            self.assertIn("CRM Techcombank", revised["builder_payload"]["instructions"])
+            self.assertNotIn("CRM VietinBank", revised["builder_payload"]["instructions"])
+            self.assertIn("export_excel", revised["builder_payload"]["tools"])
+
+            status, restored = await call_api({"conversation_id": "a", "message": "Quay lại CRM lúc đầu"})
+            self.assertEqual(status, 200)
+            self.assertEqual(restored["revision"], 4)
+            self.assertIn("CRM VietinBank", restored["builder_payload"]["instructions"])
+            self.assertNotIn("CRM Techcombank", restored["builder_payload"]["instructions"])
+            self.assertEqual(json.loads(client.calls[7][1].content)["history"], [
+                {"role": "user", "content": PROMPT},
+                initial["assistant_message"],
+                {"role": "user", "content": "CRM VietinBank"},
+                {"role": "user", "content": "CRM Techcombank"},
+            ])
+
+            status, fresh = await call_api({"conversation_id": "b", "message": PROMPT})
+            self.assertEqual(status, 200)
+            self.assertEqual(fresh["revision"], 1)
+            fresh_context = json.loads(client.calls[10][1].content)
+            self.assertIsNone(fresh_context["previous_requirements"])
+            self.assertEqual(fresh_context["history"], [])
+            self.assertEqual(service().conversations.load("a").revision, 4)
+
+    async def test_vague_first_turn_only_asks_for_clarification(self):
+        from app.clients.mock_catalog import MockSkillhub, MockToolCatalog
+        from app.config import Settings
+        from app.services.profile_creation import ProfileCreationService
+        from app.services.resource_retriever import ResourceRetriever
+        from examples.builder_payload_demo import DemoLLM
+
+        class VagueTurnLLM(DemoLLM):
+            async def generate(self, messages):
+                context = json.loads(messages[1].content)
+                if "previous_requirements" in context:
+                    return json.dumps({
+                        "goal": "Tìm hiểu nhu cầu",
+                        "expected_output": "Chưa rõ",
+                        "missing_information": [{
+                            "field": "goal", "reason": "Chưa có mục đích",
+                            "question": "Bạn muốn agent giúp việc gì?",
+                        }],
+                    })
+                return await super().generate(messages)
+
+        with TemporaryDirectory() as directory:
+            settings = Settings(conversation_db_path=Path(directory) / "conversation.sqlite3")
+            service = ProfileCreationService(
+                ResourceRetriever(MockToolCatalog(), MockSkillhub()), VagueTurnLLM(), settings,
+            )
+            app.dependency_overrides[get_profile_service] = lambda: service
+            with patch.object(service.retriever, "retrieve", side_effect=AssertionError("Chưa cần catalog")):
+                status, data = await call_api({"conversation_id": "vague", "message": "Tạo giúp tôi một agent"})
+            self.assertEqual(status, 200)
+            self.assertIsNone(data["profile"])
+            self.assertEqual(data["assistant_message"]["content"], "Bạn muốn agent giúp việc gì?")
+            self.assertIsNone(data["builder_payload"])
 
     async def test_configuration_error_in_dependency_is_handled(self):
         def unavailable():
             raise LLMConfigurationError("No configured model")
 
         app.dependency_overrides[get_profile_service] = unavailable
-        status, _ = await call_api({"prompt": "Read CRM"})
+        status, _ = await call_api({"conversation_id": "chat", "message": "Read CRM"})
         self.assertEqual(status, 503)
 
     def test_openapi_documents_real_response_and_technical_errors(self):
         endpoint = app.openapi()["paths"]["/v1/agent-profiles"]["post"]
         response = endpoint["responses"]["200"]
-        self.assertTrue(response["content"]["application/json"]["schema"]["$ref"].endswith("CreateProfileResponse"))
+        self.assertEqual(
+            response["content"]["application/json"]["schema"]["$ref"].rsplit("/", 1)[-1],
+            "ConversationProfileResponse",
+        )
+        request_schema = endpoint["requestBody"]["content"]["application/json"]["schema"]
+        self.assertEqual(request_schema["$ref"].rsplit("/", 1)[-1], "ConversationTurnRequest")
         self.assertIn("502", endpoint["responses"])
         self.assertIn("503", endpoint["responses"])
         self.assertFalse(any(parameter["name"] == "demo_case" for parameter in endpoint.get("parameters", [])))
+
+
+class ConversationStoreTests(unittest.TestCase):
+    def test_stale_revision_does_not_overwrite_saved_requirements(self):
+        with TemporaryDirectory() as directory:
+            store = ConversationStore(Path(directory) / "conversation.sqlite3")
+            original = ParsedRequirements(
+                goal="Xuất Excel", expected_output="File Excel",
+                missing_information=[MissingInformation(field="crm", reason="Chưa rõ", question="CRM nào?")],
+            )
+            store.save("chat", ConversationState(1, original, "CRM nào?"),
+                       user_message="Tạo báo cáo", assistant_reply="CRM nào?")
+            updated = original.model_copy(update={"constraints": ["Dùng CRM Techcombank"]})
+            store.save("chat", ConversationState(2, updated, None), user_message="CRM Techcombank")
+            with self.assertRaises(ConversationConflictError):
+                store.save("chat", ConversationState(2, original, None), user_message="CRM khác")
+            state = store.load("chat")
+            self.assertEqual(state.requirements.constraints, ["Dùng CRM Techcombank"])
+            self.assertEqual(state.history, (
+                ChatMessage("user", "Tạo báo cáo"), ChatMessage("assistant", "CRM nào?"),
+                ChatMessage("user", "CRM Techcombank"),
+            ))
+
+    def test_old_database_keeps_summary_and_starts_recording_new_turns(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "legacy.sqlite3"
+            requirements = ParsedRequirements(
+                goal="Xuất Excel", expected_output="File Excel",
+                missing_information=[MissingInformation(field="crm", reason="Chưa rõ", question="CRM nào?")],
+            )
+            with closing(sqlite3.connect(path)) as connection, connection:
+                connection.execute("""CREATE TABLE conversations (
+                    id TEXT PRIMARY KEY, revision INTEGER NOT NULL, requirements TEXT NOT NULL, assistant_message TEXT
+                )""")
+                connection.execute("INSERT INTO conversations VALUES (?, ?, ?, ?)",
+                                   ("chat", 3, requirements.model_dump_json(), "CRM nào?"))
+            store = ConversationStore(path)
+            self.assertEqual(store.load("chat"), ConversationState(3, requirements, "CRM nào?"))
+            store.save("chat", ConversationState(4, requirements, "CRM nào?"),
+                       user_message="Tôi chưa biết", assistant_reply="CRM nào?")
+            self.assertEqual(store.load("chat").history, (
+                ChatMessage("user", "Tôi chưa biết"), ChatMessage("assistant", "CRM nào?"),
+            ))

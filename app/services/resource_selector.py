@@ -14,6 +14,7 @@ from app.schemas.selection import (
     CatalogSnapshot, ResourceSelection, SelectionIssue, SelectionResult,
 )
 from app.services.structured_output import load_json_object
+from app.trace import trace_event
 
 
 class ResourceSelectionError(LLMError):
@@ -62,6 +63,7 @@ class ResourceSelector:
                         )
                         return self._check_selection(selection, requirements, catalog)
                     except (ValueError, RecursionError) as exc:
+                        trace_event("llm.output_rejected", attempt=attempt + 1, error=type(exc).__name__)
                         if attempt == self.settings.selector_max_repairs:
                             raise ResourceSelectionError("Lựa chọn tài nguyên chưa hợp lệ sau các lượt sửa.") from None
                         if isinstance(exc, ValidationError):
@@ -140,12 +142,25 @@ class ResourceSelector:
         used = set()
         catalog_capabilities_known = all(item.capabilities is not None for item in [*catalog.tools, *catalog.skills])
         for row in selection.task_coverage:
+            task = tasks[row.task_id]
             evidence: dict[tuple[str, str], ToolResource | SkillResource] = {}
             for name in row.tool_names:
                 closure(("tool_market", name), set(), evidence)
             for name in row.skill_names:
                 closure(("skillhub", name), set(), evidence)
             used.update(evidence)
+            if not task.requires_external_resources and not evidence:
+                if row.status == "uncovered":
+                    raise ValueError(
+                        f"Nhiệm vụ thuần LLM ({row.task_id}) không cần tài nguyên ngoài; "
+                        "đánh dấu covered với danh sách tool/skill rỗng."
+                    )
+                if row.status == "unknown":
+                    issues.append(SelectionIssue(
+                        task_id=row.task_id, code="COVERAGE_UNVERIFIED",
+                        message="Mức đáp ứng chưa được xác minh; chưa được coi là covered hoặc thiếu năng lực đã xác nhận.",
+                    ))
+                continue
             if row.status == "uncovered" and evidence:
                 raise ValueError("Nhiệm vụ uncovered không được gắn tài nguyên; dùng unknown nếu còn chưa rõ.")
             if row.status == "uncovered" and not catalog_capabilities_known:
@@ -157,7 +172,7 @@ class ResourceSelector:
                     if resource.availability != "unavailable"
                     for capability in resource.capabilities or []
                 }
-                if set(tasks[row.task_id].required_capabilities) <= possible_capabilities:
+                if set(task.required_capabilities) <= possible_capabilities:
                     row.status = "unknown"
                     row.reason += " Catalog còn ứng viên công bố các năng lực cần thiết; cần xác minh tập khả thi."
             elif row.status == "covered":
@@ -173,7 +188,9 @@ class ResourceSelector:
                 if metadata_unknown:
                     row.status = "unknown"
                     row.reason += " Cần xác minh metadata/quyền trước khi xác nhận đáp ứng."
-                elif not set(tasks[row.task_id].required_capabilities) <= capabilities:
+                elif not set(task.required_capabilities) <= capabilities:
+                    trace_event("selection.capability_mismatch",
+                                unmatched=len(set(task.required_capabilities) - capabilities))
                     raise ValueError(f"Tài nguyên của task {row.task_id} chưa chứng minh đủ capabilities bắt buộc.")
             if row.status == "unknown":
                 issues.append(SelectionIssue(

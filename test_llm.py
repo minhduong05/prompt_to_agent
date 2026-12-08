@@ -1,14 +1,16 @@
 import argparse
 import asyncio
 import json
+from uuid import uuid4
 
 from app.clients.llm import LLMError, create_llm_client
-from app.clients.mock_catalog import MockSkillhub, MockToolCatalog
+from app.clients.mock_catalog import create_mock_catalogs
 from app.config import Settings
+from app.schemas.requests import ConversationTurnRequest
+from app.services.profile_creation import ProfileCreationService
 from app.services.requirement_parser import RequirementParser
 from app.services.resource_retriever import ResourceRetriever
 from app.services.resource_selector import ResourceSelector
-from app.services.profile_creation import ProfileCreationService
 
 
 PROMPT = (
@@ -18,27 +20,33 @@ PROMPT = (
 
 
 async def main(include_selection: bool, include_profile: bool = False, prompt: str = PROMPT) -> None:
-    # Tự đọc .env thông qua code bạn đã thêm.
+    # Tự đọc .env thông qua Settings.from_env().
     settings = Settings.from_env()
-
-    if not settings.llm_api_key:
-        raise ValueError("Chưa có PTA_LLM_API_KEY trong cấu hình.")
-
     client = create_llm_client(settings)
-    print(f"Model đang sử dụng: {settings.llm_model}")
+    tools_client, skills_client = create_mock_catalogs(settings.catalog_profile)
+    retriever = ResourceRetriever(tool_catalog=tools_client, skillhub=skills_client)
+    request = ConversationTurnRequest(conversation_id=uuid4().hex, message=prompt)
+
+    print(
+        f"LLM pipeline: {settings.llm_model} | "
+        f"builder_model_mode={settings.builder_model_mode} | "
+        f"catalog_profile={settings.catalog_profile} | "
+        f"skills_mode={settings.builder_skills_mode}"
+    )
 
     if include_profile:
-        service = ProfileCreationService(
-            ResourceRetriever(MockToolCatalog(), MockSkillhub()), client, settings,
-        )
-        response = await service.create(prompt)
+        service = ProfileCreationService(retriever, client, settings)
+        response = await service.create_from_turn(request)
         print("\nKẾT QUẢ PROFILE VÀ CREATION_FEEDBACK (CATALOG MẪU):")
         print(response.model_dump_json(indent=2))
+        if response.builder_payload is not None:
+            print("\nBUILDER PAYLOAD SẴN SÀNG GỬI POST /api/agents:")
+            print(response.builder_payload.model_dump_json(indent=2))
         return
 
     # Bước 1: gọi model thật để phân tích yêu cầu.
     parser = RequirementParser(client=client, settings=settings)
-    requirements = await parser.parse(prompt)
+    requirements = await parser.parse_turn(request.message)
 
     print("\nKẾT QUẢ PHÂN TÍCH:")
     print(json.dumps(
@@ -48,15 +56,11 @@ async def main(include_selection: bool, include_profile: bool = False, prompt: s
     ))
 
     if include_selection:
-        # Bước 2: đọc hai catalog mẫu.
-        retriever = ResourceRetriever(
-            tool_catalog=MockToolCatalog(),
-            skillhub=MockSkillhub(),
-        )
-        catalog = await retriever.retrieve()
+        # Bước 2: đọc catalog mẫu theo cấu hình PTA_CATALOG_PROFILE và PTA_BUILDER_SKILLS_MODE.
+        catalog = await retriever.retrieve(include_skills=settings.builder_skills_mode == "native")
 
         print(
-            f"\nCatalog: {len(catalog.tools)} tool, "
+            f"\nCatalog ({settings.catalog_profile}): {len(catalog.tools)} tool, "
             f"{len(catalog.skills)} skill."
         )
 

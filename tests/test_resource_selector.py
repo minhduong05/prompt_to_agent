@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from app.clients.catalog import CatalogError
 from app.clients.llm import LLMConnectionError
-from app.clients.mock_catalog import MockSkillhub, MockToolCatalog
+from app.clients.mock_catalog import MockSkillhub, MockToolCatalog, create_mock_catalogs
 from app.config import Settings
 from app.schemas.requirements import ParsedRequirements
 from app.schemas.resources import SkillResource, ToolResource
@@ -73,6 +73,26 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(await tools.get_tool("missing"))
         self.assertEqual((await skills.get_skill("monthly_revenue_analysis")).dependencies[0].name, "read_crm_revenue")
         self.assertNotIn("id", catalog.tools[0].model_dump())
+
+    async def test_mygenie_catalog_profile_loads_12_mcp_servers_and_8_skills(self):
+        tools, skills = create_mock_catalogs("mygenie")
+        catalog = await ResourceRetriever(tools, skills).retrieve()
+        self.assertEqual(
+            {item.name for item in catalog.tools},
+            {
+                "col_mcp", "dashboard", "email", "gen_file", "get_timezone_tool", "meeting",
+                "sandbox", "schedule_tool", "slide", "task_tools", "trinh_ky", "workflow",
+            },
+        )
+        self.assertEqual(
+            {item.name for item in catalog.skills},
+            {
+                "email-usage", "genie-task", "create-readme", "writing-great-skills",
+                "feature-forge", "analyze", "pandas-pro", "datanalysis-credit-risk",
+            },
+        )
+        self.assertEqual((await skills.get_skill("email-usage")).dependencies[0].name, "email")
+        self.assertEqual((await skills.get_skill("genie-task")).dependencies[0].name, "task_tools")
 
     async def test_broken_catalog_is_not_empty_catalog(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -266,3 +286,33 @@ class SelectorTests(unittest.IsolatedAsyncioTestCase):
 
         with self.assertRaises(ResourceSelectionError):
             await ResourceSelector(SlowClient(), Settings(selector_timeout_seconds=0.01)).select(requirements(), self.catalog)
+
+    async def test_pure_llm_task_is_covered_without_external_tools(self):
+        request = ParsedRequirements.model_validate({
+            "goal": "Hỏi đáp tiếng Việt",
+            "tasks": [{
+                "id": "qa",
+                "description": "Trả lời câu hỏi người dùng bằng tiếng Việt",
+                "requires_external_resources": False,
+                "required_capabilities": ["text.qa"],
+            }],
+            "expected_output": "Câu trả lời tiếng Việt có dấu",
+        })
+        proposal = {
+            "selected_tools": [],
+            "selected_skills": [],
+            "task_coverage": [{
+                "task_id": "qa",
+                "status": "covered",
+                "tool_names": [],
+                "skill_names": [],
+                "reason": "Nhiệm vụ thuần LLM, không cần tool ngoài.",
+            }],
+            "uncovered_task_ids": [],
+        }
+        result = await ResourceSelector(FakeLLM(json.dumps(proposal)), Settings(selector_max_repairs=0)).select(
+            request, self.catalog,
+        )
+        self.assertEqual(result.tools, [])
+        self.assertEqual(result.selection.task_coverage[0].status, "covered")
+        self.assertFalse(result.verification_issues)

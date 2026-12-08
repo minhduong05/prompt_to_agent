@@ -10,11 +10,11 @@ from pydantic import ValidationError
 from app.clients.llm import ChatMessage, LLMClient, LLMError, LLMResponseError, create_llm_client
 from app.config import Settings
 from app.schemas.profile import AgentProfile, SkillReference, ToolReference
-from app.schemas.requests import ClarificationAnswer, CreateProfileRequest
 from app.schemas.requirements import ParsedRequirements
 from app.schemas.responses import CreationFeedback
 from app.schemas.selection import SelectionResult
 from app.services.structured_output import load_json_object
+from app.trace import trace_event
 from app.services.builder_model_catalog import BuilderModelCatalog
 
 
@@ -37,11 +37,9 @@ class ProfileGenerator:
         )
 
     async def generate(
-        self, prompt: str, requirements: ParsedRequirements,
+        self, message: str, requirements: ParsedRequirements,
         result: SelectionResult, feedback: CreationFeedback,
-        clarifications: list[ClarificationAnswer] | None = None,
     ) -> AgentProfile:
-        request = CreateProfileRequest(prompt=prompt, clarifications=clarifications or [])
         # Snapshot độc lập cho toàn bộ các lượt sửa, không sửa dữ liệu đầu vào.
         requirements = ParsedRequirements.model_validate(requirements.model_dump(), strict=True)
         result = SelectionResult.model_validate(result.model_dump(), strict=True)
@@ -53,7 +51,7 @@ class ProfileGenerator:
         skills = [SkillReference.model_validate(item.model_dump(include=set(SkillReference.model_fields)))
                   for item in result.skills]
         payload = json.dumps({
-            "prompt": request.prompt,
+            "message": message,
             "requirements": requirements.model_dump(mode="json"),
             "selected_resources": {
                 "tools": [item.model_dump(mode="json") for item in tools],
@@ -66,9 +64,11 @@ class ProfileGenerator:
             },
             "task_coverage": result.selection.model_dump(mode="json")["task_coverage"],
             "creation_feedback": feedback.model_dump(mode="json"),
-            "model_catalog": self.model_catalog.selection_context(),
+            "model_catalog": self.model_catalog.selection_context(
+                mode=self.settings.builder_model_mode, settings=self.settings,
+            ),
+            "builder_model_mode": self.settings.builder_model_mode,
             "builder_skills_mode": self.settings.builder_skills_mode,
-            "clarifications": [item.model_dump(mode="json") for item in request.clarifications],
         }, ensure_ascii=False)
         messages = [ChatMessage("system", self.system_prompt), ChatMessage("user", payload)]
         try:
@@ -83,12 +83,16 @@ class ProfileGenerator:
                         profile = AgentProfile.model_validate(
                             load_json_object(content), strict=True, extra="forbid"
                         )
-                        self.model_catalog.validate_choice(profile.provider, profile.model)
+                        self.model_catalog.validate_choice(
+                            profile.provider, profile.model,
+                            mode=self.settings.builder_model_mode, settings=self.settings,
+                        )
                         return self._verify(
                             profile, tools, skills, requirements, result, feedback,
                             self.settings.builder_skills_mode,
                         )
                     except (ValueError, RecursionError) as exc:
+                        trace_event("llm.output_rejected", attempt=attempt + 1, error=type(exc).__name__)
                         if attempt == self.settings.profile_max_repairs:
                             raise ProfileGenerationError("Profile chưa hợp lệ sau các lượt sửa.") from None
                         if isinstance(exc, ValidationError):

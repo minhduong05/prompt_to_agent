@@ -16,6 +16,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from app.config import Settings
+from app.trace import current_trace, trace_event
 
 
 class LLMError(Exception):
@@ -70,7 +71,9 @@ class ChatCompletionsClient:
             except LLMConnectionError as exc:
                 if not exc.retryable or attempt == self.settings.llm_max_retries:
                     raise
-                await asyncio.sleep(min(2 ** attempt, 4))
+                delay = min(2 ** attempt, 4)
+                trace_event("llm.retry", retry=attempt + 1, delay_seconds=delay)
+                await asyncio.sleep(delay)
         raise AssertionError("Unreachable retry state")
 
     def _send(self, messages: list[ChatMessage]) -> str:
@@ -91,19 +94,27 @@ class ChatCompletionsClient:
             headers=headers,
             method="POST",
         )
+        trace = current_trace.get()
+        if trace is not None:
+            trace.llm_attempts += 1
+        trace_event("llm.send", attempt=trace.llm_attempts if trace else None,
+                    model=self.settings.llm_model, request_bytes=len(request.data or b""))
         try:
             with build_opener(_NoRedirect()).open(
                 request, timeout=self.settings.llm_timeout_seconds
             ) as response:
                 raw = response.read(2_000_001)
+            trace_event("llm.received", response_bytes=len(raw))
         except HTTPError as exc:
             status = exc.code
+            trace_event("llm.http_error", status=status)
             exc.close()
             raise LLMConnectionError(
                 f"LLM trả HTTP {status}.",
                 retryable=status in {408, 429, 500, 502, 503, 504},
             ) from None
         except (URLError, TimeoutError, socket.timeout, OSError, HTTPProtocolError):
+            trace_event("llm.transport_error")
             # Không đưa API key, URL hoặc response body vào thông báo lỗi.
             raise LLMConnectionError("Không thể kết nối LLM hoặc đã hết thời gian chờ.", retryable=True) from None
         if len(raw) > 2_000_000:
@@ -123,6 +134,7 @@ class ChatCompletionsClient:
             raise LLMResponseError("LLM chưa trả nội dung hoàn chỉnh.")
         if not isinstance(content, str) or not content.strip():
             raise LLMResponseError("LLM không trả nội dung văn bản hợp lệ.")
+        trace_event("llm.content", chars=len(content))
         return content
 
 

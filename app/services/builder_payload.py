@@ -26,7 +26,10 @@ def build_builder_payload(
         return None
     try:
         profile = AgentProfile.model_validate(profile.model_dump(), strict=True, extra="forbid")
-        BuilderModelCatalog.load().validate_choice(profile.provider, profile.model)
+        BuilderModelCatalog.load().validate_choice(
+            profile.provider, profile.model,
+            mode=settings.builder_model_mode, settings=settings,
+        )
         if settings.builder_skills_mode == "none" and profile.skills:
             raise ValueError("Chưa bật tích hợp skill; không được gửi profile dựa vào skill.")
 

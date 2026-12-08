@@ -1,0 +1,297 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1700" height="2060" viewBox="0 0 1700 2060" role="img" aria-labelledby="title desc">
+  <title id="title">Pipeline Prompt-to-Agent (Bản đầy đủ mới nhất)</title>
+  <desc id="desc">Toàn bộ luồng xử lý 8 chặng từ POST /v1/agent-profiles với conversation_id và message đến SQLite, 3 chặng gọi LLM, kiểm tra bằng code và xuất JSON cho Builder.</desc>
+  <defs>
+    <marker id="arr" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0 1 L9 5 L0 9 Z" fill="#475569"/>
+    </marker>
+    <marker id="arr-green" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0 1 L9 5 L0 9 Z" fill="#059669"/>
+    </marker>
+    <marker id="arr-amber" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0 1 L9 5 L0 9 Z" fill="#D97706"/>
+    </marker>
+    <marker id="arr-red" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0 1 L9 5 L0 9 Z" fill="#DC2626"/>
+    </marker>
+    <marker id="arr-purple" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0 1 L9 5 L0 9 Z" fill="#7C3AED"/>
+    </marker>
+    <style>
+      text { font-family: 'Segoe UI', Arial, sans-serif; }
+      .mono { font-family: Consolas, 'Courier New', monospace; }
+      .h1 { font-size: 32px; font-weight: 700; fill: #FFFFFF; }
+      .sub { font-size: 16.5px; fill: #CBD5E1; }
+      .step-title { font-size: 19px; font-weight: 700; fill: #0F172A; }
+      .step-file { font-family: Consolas, monospace; font-size: 13.5px; font-weight: 600; }
+      .step-desc { font-size: 14.5px; fill: #334155; }
+      .side-title { font-size: 15.5px; font-weight: 700; fill: #0F172A; }
+      .side-text { font-size: 13.5px; fill: #334155; }
+      .pill { font-size: 11.5px; font-weight: 700; }
+      .branch { font-size: 13.5px; font-weight: 700; }
+    </style>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="1700" height="2060" rx="16" fill="#F8FAFC"/>
+
+  <!-- Header -->
+  <rect width="1700" height="122" rx="16" fill="#0F172A"/>
+  <rect y="106" width="1700" height="16" fill="#0F172A"/>
+  <text x="38" y="48" class="h1">PIPELINE PROMPT-TO-AGENT — BẢN MỚI NHẤT (HỘI THOẠI ĐA LƯỢT)</text>
+  <text x="38" y="80" class="sub">Đối chiếu trực tiếp mã nguồn hiện tại (cập nhật 19/11/2026) • 3 chặng LLM + 5 chặng kiểm tra/xử lý thuần code + SQLite + Trace</text>
+
+  <!-- Legend Bar -->
+  <rect x="38" y="138" width="1624" height="44" rx="10" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <rect x="56" y="151" width="16" height="16" rx="4" fill="#EFF6FF" stroke="#3B82F6" stroke-width="2"/>
+  <text x="80" y="164" font-size="13.5" font-weight="600" fill="#1E3A8A">Chặng gọi LLM (có vòng tự sửa JSON)</text>
+
+  <rect x="380" y="151" width="16" height="16" rx="4" fill="#ECFDF5" stroke="#10B981" stroke-width="2"/>
+  <text x="404" y="164" font-size="13.5" font-weight="600" fill="#065F46">Xử lý / Kiểm tra thuần code (Deterministic)</text>
+
+  <rect x="745" y="151" width="16" height="16" rx="4" fill="#FFFBEB" stroke="#F59E0B" stroke-width="2"/>
+  <text x="769" y="164" font-size="13.5" font-weight="600" fill="#92400E">Rẽ nhánh / Dữ liệu mẫu (Mock)</text>
+
+  <rect x="1040" y="151" width="16" height="16" rx="4" fill="#F5F3FF" stroke="#8B5CF6" stroke-width="2"/>
+  <text x="1064" y="164" font-size="13.5" font-weight="600" fill="#5B21B6">Lưu trữ SQLite &amp; Tracing</text>
+
+  <rect x="1290" y="151" width="16" height="16" rx="4" fill="#FEF2F2" stroke="#EF4444" stroke-width="2"/>
+  <text x="1314" y="164" font-size="13.5" font-weight="600" fill="#991B1B">Lỗi kỹ thuật (422 / 409 / 502 / 503)</text>
+
+  <!-- CENTER COLUMN x=480..1220 (width=740, center=850) -->
+  <!-- LEFT COLUMN x=38..430 (width=392) -->
+  <!-- RIGHT COLUMN x=1270..1662 (width=392) -->
+
+  <!-- STEP 0: INPUT & ENTRY -->
+  <rect x="480" y="204" width="740" height="114" rx="12" fill="#ECFDF5" stroke="#10B981" stroke-width="2"/>
+  <text x="504" y="236" class="step-title">0. Tiếp nhận HTTP Request &amp; Khởi tạo Trace</text>
+  <rect x="1072" y="218" width="130" height="24" rx="12" fill="#D1FAE5"/>
+  <text x="1137" y="234" text-anchor="middle" class="pill" fill="#065F46">FASTAPI + TRACE</text>
+  <text x="504" y="262" class="step-file" fill="#047857">main.py · app/trace.py · app/schemas/requests.py</text>
+  <text x="504" y="286" class="step-desc">POST /v1/agent-profiles nhận {"conversation_id": "...", "message": "..."} (tối đa 12.000 ký tự).</text>
+  <text x="504" y="306" class="step-desc">Gắn X-Trace-ID &amp; bộ đếm X-LLM-Attempts cho toàn bộ vòng đời lượt xử lý.</text>
+
+  <!-- Left callout: Chat Lab -->
+  <rect x="38" y="204" width="392" height="114" rx="12" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.5"/>
+  <text x="58" y="234" class="side-title">Đầu vào từ Platform hoặc Chat Lab</text>
+  <text x="58" y="258" class="mono" font-size="12.5" fill="#1D4ED8">GET /chat-lab (app/chat_lab/*)</text>
+  <text x="58" y="282" class="side-text">• Giao diện thử cục bộ tại cổng 8765 (live) / 8766 (mock).</text>
+  <text x="58" y="302" class="side-text">• Gửi cùng conversation_id để chat tiếp nhiều lượt.</text>
+  <path d="M430 261 H480" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- Right callout: 422 -->
+  <rect x="1270" y="216" width="392" height="90" rx="12" fill="#FEF2F2" stroke="#EF4444" stroke-width="1.5"/>
+  <text x="1290" y="246" class="side-title" fill="#991B1B">HTTP 422 — Sai định dạng đầu vào</text>
+  <text x="1290" y="270" class="side-text">Thiếu conversation_id/message, chuỗi trắng,</text>
+  <text x="1290" y="290" class="side-text">vượt 12.000 ký tự hoặc gửi thừa trường lạ → chặn ngay.</text>
+  <path d="M1220 261 H1270" fill="none" stroke="#DC2626" stroke-width="2" marker-end="url(#arr-red)"/>
+
+  <!-- Arrow 0 -> 1 -->
+  <path d="M850 318 V358" fill="none" stroke="#475569" stroke-width="2.5" marker-end="url(#arr)"/>
+
+  <!-- STEP 1: LOAD SQLITE -->
+  <rect x="480" y="358" width="740" height="110" rx="12" fill="#F5F3FF" stroke="#8B5CF6" stroke-width="2"/>
+  <text x="504" y="390" class="step-title">1. Tải trạng thái &amp; lịch sử hội thoại</text>
+  <rect x="1032" y="372" width="170" height="24" rx="12" fill="#EDE9FE"/>
+  <text x="1117" y="388" text-anchor="middle" class="pill" fill="#5B21B6">SQLITE · conversation.load</text>
+  <text x="504" y="416" class="step-file" fill="#6D28D9">app/services/conversation_store.py → ConversationStore.load()</text>
+  <text x="504" y="440" class="step-desc">Đọc revision hiện tại, bản ParsedRequirements trước đó, câu hỏi gần nhất (assistant_message)</text>
+  <text x="504" y="458" class="step-desc">và toàn bộ lịch sử tin nhắn nguyên văn từ bảng conversation_turns.</text>
+
+  <!-- Arrow 1 -> 2 -->
+  <path d="M850 468 V508" fill="none" stroke="#475569" stroke-width="2.5" marker-end="url(#arr)"/>
+
+  <!-- STEP 2: LLM 1 REQUIREMENT PARSER -->
+  <rect x="480" y="508" width="740" height="132" rx="12" fill="#EFF6FF" stroke="#3B82F6" stroke-width="2.5"/>
+  <text x="504" y="540" class="step-title">2. LLM 1 — Phân tích &amp; Hợp nhất Yêu cầu</text>
+  <rect x="1008" y="522" width="194" height="24" rx="12" fill="#DBEAFE"/>
+  <text x="1105" y="538" text-anchor="middle" class="pill" fill="#1E40AF">LLM #1 · requirements.parse</text>
+  <text x="504" y="566" class="step-file" fill="#1D4ED8">app/services/requirement_parser.py  |  prompts: system.md + requirements.md</text>
+  <text x="504" y="590" class="step-desc">Gửi message mới + history + previous_requirements + previous_assistant_message cho LLM.</text>
+  <text x="504" y="610" class="step-desc">Code kiểm tra JSON strict bằng ParsedRequirements (tối đa 16.000 ký tự JSON), tự sửa tối đa 2 lần,</text>
+  <text x="504" y="630" class="step-desc">và chuẩn hóa alias capability (VD: file.excel.export → report.export.xlsx).</text>
+
+  <!-- Left callout: ParsedRequirements -->
+  <rect x="38" y="508" width="392" height="132" rx="12" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.5"/>
+  <text x="58" y="536" class="side-title">Đầu ra: ParsedRequirements</text>
+  <text x="58" y="560" class="side-text">• goal: mục tiêu tổng thể của agent</text>
+  <text x="58" y="580" class="side-text">• tasks[]: id, mô tả, required, capabilities[]</text>
+  <text x="58" y="600" class="side-text">• runtime_inputs[]: dữ liệu hỏi lúc chạy (không chặn)</text>
+  <text x="58" y="620" class="side-text">• missing_information[]: cấu hình còn thiếu (chặn)</text>
+  <path d="M480 574 H430" fill="none" stroke="#3B82F6" stroke-width="1.8" stroke-dasharray="5 4"/>
+
+  <!-- Right callout: LLM Client & Repair -->
+  <rect x="1270" y="508" width="392" height="180" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <text x="1290" y="536" class="side-title">LLM Client dùng chung &amp; Vòng sửa</text>
+  <text x="1290" y="558" class="mono" font-size="12.5" fill="#1D4ED8">app/clients/llm.py · structured_output.py</text>
+  <text x="1290" y="584" class="side-text">• Giao thức chat_completions (URL đầy đủ trong .env).</text>
+  <text x="1290" y="604" class="side-text">• Tự retry lỗi mạng/429/5xx (llm_max_retries=1).</text>
+  <text x="1290" y="624" class="side-text">• Mỗi chặng LLM đều có vòng tự sửa JSON/logic</text>
+  <text x="1290" y="644" class="side-text">  (max_repairs=2, timeout=120s).</text>
+  <text x="1290" y="668" class="side-text" fill="#B91C1C" font-weight="600">• Hết lượt sửa / lỗi LLM → HTTP 502</text>
+  <text x="1290" y="684" class="side-text" fill="#B91C1C">  (không nhầm với unsupported).</text>
+  <path d="M1220 574 H1270" fill="none" stroke="#7C3AED" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#arr-purple)"/>
+
+  <!-- Arrow 2 -> Decision -->
+  <path d="M850 640 V680" fill="none" stroke="#475569" stroke-width="2.5" marker-end="url(#arr)"/>
+
+  <!-- DECISION: MISSING INFORMATION? -->
+  <rect x="520" y="680" width="660" height="84" rx="14" fill="#FFFBEB" stroke="#F59E0B" stroke-width="2.5"/>
+  <text x="850" y="714" text-anchor="middle" class="step-title" fill="#92400E">Còn thiếu thông tin cấu hình (missing_information không rỗng)?</text>
+  <text x="850" y="742" text-anchor="middle" class="step-desc">Ví dụ: chưa rõ đọc hệ thống CRM nào, nguồn dữ liệu nào...</text>
+
+  <!-- YES branch (Left short-circuit) -->
+  <path d="M520 722 H430" fill="none" stroke="#D97706" stroke-width="2.5" marker-end="url(#arr-amber)"/>
+  <text x="475" y="712" text-anchor="middle" class="branch" fill="#B45309">CÓ (Rẽ tắt)</text>
+
+  <rect x="38" y="666" width="392" height="178" rx="12" fill="#FFFBEB" stroke="#F59E0B" stroke-width="2"/>
+  <text x="58" y="698" class="side-title" fill="#92400E">Trả câu hỏi làm rõ ngay lập tức</text>
+  <text x="58" y="724" class="side-text">• status = "needs_clarification"</text>
+  <text x="58" y="746" class="side-text">• assistant_message = câu hỏi đầu tiên</text>
+  <text x="58" y="768" class="side-text">• profile = null  |  builder_payload = null</text>
+  <text x="58" y="792" class="side-text" fill="#047857" font-weight="600">✓ Bỏ qua Catalog, Selector &amp; Generator</text>
+  <text x="58" y="814" class="side-text">  (chỉ tốn 1 lượt gọi LLM, tiết kiệm độ trễ).</text>
+  <text x="58" y="834" class="side-text">→ Đi thẳng xuống Bước 8 lưu SQLite.</text>
+
+  <!-- Short-circuit arrow down to step 8 -->
+  <path d="M234 844 V1780 H480" fill="none" stroke="#D97706" stroke-width="2.5" stroke-dasharray="8 5" marker-end="url(#arr-amber)"/>
+  <text x="248" y="1320" class="branch" fill="#B45309">Lưu câu hỏi vào SQLite</text>
+  <text x="248" y="1340" class="side-text" fill="#92400E">và chờ lượt chat tiếp theo</text>
+
+  <!-- NO branch -> Step 3 -->
+  <path d="M850 764 V814" fill="none" stroke="#059669" stroke-width="2.5" marker-end="url(#arr-green)"/>
+  <text x="955" y="794" class="branch" fill="#047857">KHÔNG (Đủ thông tin → chạy _build)</text>
+
+  <!-- STEP 3: CATALOG RETRIEVE -->
+  <rect x="480" y="814" width="740" height="114" rx="12" fill="#FFFBEB" stroke="#F59E0B" stroke-width="2"/>
+  <text x="504" y="846" class="step-title">3. Nạp toàn bộ Catalog tài nguyên</text>
+  <rect x="1014" y="828" width="188" height="24" rx="12" fill="#FEF3C7"/>
+  <text x="1108" y="844" text-anchor="middle" class="pill" fill="#92400E">MOCK · catalog.retrieve</text>
+  <text x="504" y="872" class="step-file" fill="#B45309">resource_retriever.py · mock_catalog.py · fixtures/tools.json (30) &amp; skills.json (20)</text>
+  <text x="504" y="896" class="step-desc">• PTA_BUILDER_SKILLS_MODE=none (mặc định): chỉ lấy 30 tools, bỏ qua Skillhub.</text>
+  <text x="504" y="916" class="step-desc">• PTA_BUILDER_SKILLS_MODE=native: lấy cả tools &amp; skills → trả CatalogSnapshot.</text>
+
+  <!-- Right callout: 503 -->
+  <rect x="1270" y="822" width="392" height="98" rx="12" fill="#FEF2F2" stroke="#EF4444" stroke-width="1.5"/>
+  <text x="1290" y="852" class="side-title" fill="#991B1B">HTTP 503 — Lỗi hạ tầng / Cấu hình</text>
+  <text x="1290" y="876" class="side-text">Thiếu biến .env, catalog hỏng (CatalogError),</text>
+  <text x="1290" y="896" class="side-text">hoặc lỗi mở SQLite (ConversationStoreError).</text>
+  <path d="M1220 871 H1270" fill="none" stroke="#DC2626" stroke-width="2" marker-end="url(#arr-red)"/>
+
+  <!-- Arrow 3 -> 4 -->
+  <path d="M850 928 V968" fill="none" stroke="#475569" stroke-width="2.5" marker-end="url(#arr)"/>
+
+  <!-- STEP 4: LLM 2 RESOURCE SELECTOR -->
+  <rect x="480" y="968" width="740" height="154" rx="12" fill="#EFF6FF" stroke="#3B82F6" stroke-width="2.5"/>
+  <text x="504" y="1000" class="step-title">4. LLM 2 — Chọn Tài nguyên &amp; Hậu kiểm Code</text>
+  <rect x="1014" y="982" width="188" height="24" rx="12" fill="#DBEAFE"/>
+  <text x="1108" y="998" text-anchor="middle" class="pill" fill="#1E40AF">LLM #2 · resources.select</text>
+  <text x="504" y="1026" class="step-file" fill="#1D4ED8">app/services/resource_selector.py  |  prompt: selection.md  |  max_input=120k chars</text>
+  <text x="504" y="1050" class="step-desc">Gửi toàn bộ CatalogSnapshot + ParsedRequirements (không lọc từ khóa) để LLM chọn ResourceSelection.</text>
+  <text x="504" y="1072" class="step-desc" font-weight="600" fill="#065F46">Code hậu kiểm chặt (_check_selection): tên thật trong catalog · trần max_tools/skills · đủ task_coverage ·</text>
+  <text x="504" y="1092" class="step-desc" font-weight="600" fill="#065F46">phụ thuộc bắt buộc &amp; không có vòng lặp · khớp capabilities · hạ về unknown nếu thiếu metadata/quyền.</text>
+  <text x="504" y="1112" class="step-desc">Nếu sai → trả lỗi chi tiết cho LLM tự sửa (tối đa 2 lần) → Trả SelectionResult.</text>
+
+  <!-- Right callout: Coverage rules -->
+  <rect x="1270" y="968" width="392" height="154" rx="12" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.5"/>
+  <text x="1290" y="996" class="side-title">3 Mức đáp ứng (TaskCoverage.status)</text>
+  <text x="1290" y="1024" class="side-text" fill="#047857" font-weight="700">• covered:</text>
+  <text x="1370" y="1024" class="side-text">đủ capability, available, không vướng quyền.</text>
+  <text x="1290" y="1052" class="side-text" fill="#DC2626" font-weight="700">• uncovered:</text>
+  <text x="1390" y="1052" class="side-text">đã xác nhận catalog thiếu năng lực.</text>
+  <text x="1290" y="1080" class="side-text" fill="#B45309" font-weight="700">• unknown:</text>
+  <text x="1376" y="1080" class="side-text">thiếu metadata/quyền → tạo</text>
+  <text x="1290" y="1100" class="side-text">  VerificationIssue (không tự kết luận thiếu).</text>
+
+  <!-- Arrow 4 -> 5 -->
+  <path d="M850 1122 V1162" fill="none" stroke="#475569" stroke-width="2.5" marker-end="url(#arr)"/>
+
+  <!-- STEP 5: CREATION FEEDBACK -->
+  <rect x="480" y="1162" width="740" height="128" rx="12" fill="#ECFDF5" stroke="#10B981" stroke-width="2"/>
+  <text x="504" y="1194" class="step-title">5. Tổng hợp Phản hồi &amp; Quyết định can_build</text>
+  <rect x="1012" y="1176" width="190" height="24" rx="12" fill="#D1FAE5"/>
+  <text x="1107" y="1192" text-anchor="middle" class="pill" fill="#065F46">THUẦN CODE · feedback.build</text>
+  <text x="504" y="1220" class="step-file" fill="#047857">app/services/creation_feedback.py → build_creation_feedback()</text>
+  <text x="504" y="1244" class="step-desc">Gộp missing_information + missing_capabilities (uncovered) + verification_issues (unknown).</text>
+  <text x="504" y="1264" class="step-desc">Ưu tiên status: thiếu info → needs_clarification | thiếu năng lực bắt buộc → unsupported</text>
+  <text x="504" y="1282" class="step-desc">| còn xác minh bắt buộc → needs_clarification | còn lại → ready.</text>
+
+  <!-- Arrow 5 -> 6 -->
+  <path d="M850 1290 V1320" fill="none" stroke="#475569" stroke-width="2.5" marker-end="url(#arr)"/>
+
+  <!-- STEP 6: LLM 3 PROFILE GENERATOR -->
+  <rect x="480" y="1320" width="740" height="156" rx="12" fill="#EFF6FF" stroke="#3B82F6" stroke-width="2.5"/>
+  <text x="504" y="1352" class="step-title">6. LLM 3 — Sinh AgentProfile &amp; Chọn Model</text>
+  <rect x="1014" y="1334" width="188" height="24" rx="12" fill="#DBEAFE"/>
+  <text x="1108" y="1350" text-anchor="middle" class="pill" fill="#1E40AF">LLM #3 · profile.generate</text>
+  <text x="504" y="1378" class="step-file" fill="#1D4ED8">profile_generator.py · builder_model_catalog.py  |  prompt: profile_generation.md</text>
+  <text x="504" y="1402" class="step-desc">LLM viết name, description, instructions, variables, conversation_starters và chọn provider/model.</text>
+  <text x="504" y="1424" class="step-desc" font-weight="600" fill="#065F46">Code kiểm tra &amp; khóa cứng (_verify): cặp provider/model hợp lệ trong builder_models.json (không lấy model</text>
+  <text x="504" y="1444" class="step-desc" font-weight="600" fill="#065F46">embedding/ảnh) · server ghi đè metadata tools[]/skills[] từ catalog · kiểm tra placeholder {var}.</text>
+  <text x="504" y="1464" class="step-desc">Nếu can_build=false: tự động chèn tiền tố "BẢN DỰ THẢO" &amp; cảnh báo nhiệm vụ chưa hỗ trợ.</text>
+
+  <!-- Right callout: Model Catalog -->
+  <rect x="1270" y="1320" width="392" height="156" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <text x="1290" y="1348" class="side-title">Catalog Provider / Model Builder</text>
+  <text x="1290" y="1370" class="mono" font-size="12.5" fill="#1D4ED8">app/catalogs/builder_models.json</text>
+  <text x="1290" y="1396" class="side-text">• 5 Providers: VietinBank AI, CRM, HR,</text>
+  <text x="1290" y="1416" class="side-text">  Genie App, Bot TOI.</text>
+  <text x="1290" y="1440" class="side-text">• Loại trừ 7 model embedding &amp; tạo ảnh</text>
+  <text x="1290" y="1460" class="side-text">  (text-embedding-*, dall-e-3, gpt-image-*).</text>
+
+  <!-- Arrow 6 -> 7 -->
+  <path d="M850 1476 V1516" fill="none" stroke="#475569" stroke-width="2.5" marker-end="url(#arr)"/>
+
+  <!-- STEP 7: BUILDER PAYLOAD -->
+  <rect x="480" y="1516" width="740" height="150" rx="12" fill="#ECFDF5" stroke="#10B981" stroke-width="2"/>
+  <text x="504" y="1548" class="step-title">7. Biên dịch JSON Payload cho Agent Builder</text>
+  <rect x="1014" y="1530" width="188" height="24" rx="12" fill="#D1FAE5"/>
+  <text x="1108" y="1546" text-anchor="middle" class="pill" fill="#065F46">THUẦN CODE · payload.build</text>
+  <text x="504" y="1574" class="step-file" fill="#047857">app/services/builder_payload.py → build_builder_payload()</text>
+  <text x="504" y="1598" class="step-desc">• Nếu can_build = false → builder_payload = null (chỉ trả bản dự thảo profile + creation_feedback).</text>
+  <text x="504" y="1618" class="step-desc">• Nếu can_build = true → thay thế {placeholder} bằng giá trị biến, gộp ĐẦU VÀO / CẤU HÌNH / RÀNG BUỘC /</text>
+  <text x="504" y="1638" class="step-desc">  KẾT QUẢ vào instructions; đổi tools thành mảng tên ["read_crm_revenue", "export_excel"].</text>
+  <text x="504" y="1658" class="step-desc">• Chỉ xuất đúng 8 trường của BuilderAgentPayload (thêm skills[] nếu ở chế độ native).</text>
+
+  <!-- Right callout: 8 Builder fields -->
+  <rect x="1270" y="1516" width="392" height="150" rx="12" fill="#ECFDF5" stroke="#10B981" stroke-width="1.5"/>
+  <text x="1290" y="1544" class="side-title" fill="#065F46">8 trường sạch gửi Builder</text>
+  <text x="1290" y="1570" class="mono" font-size="12.5" fill="#0F172A">1. name</text>
+  <text x="1450" y="1570" class="mono" font-size="12.5" fill="#0F172A">5. model</text>
+  <text x="1290" y="1592" class="mono" font-size="12.5" fill="#0F172A">2. description</text>
+  <text x="1450" y="1592" class="mono" font-size="12.5" fill="#0F172A">6. model_parameters: {}</text>
+  <text x="1290" y="1614" class="mono" font-size="12.5" fill="#0F172A">3. instructions</text>
+  <text x="1450" y="1614" class="mono" font-size="12.5" fill="#0F172A">7. tools: [string]</text>
+  <text x="1290" y="1636" class="mono" font-size="12.5" fill="#0F172A">4. provider</text>
+  <text x="1450" y="1636" class="mono" font-size="12.5" fill="#0F172A">8. conversation_starters</text>
+  <text x="1290" y="1658" class="side-text" fill="#047857">(Không lẫn feedback hay metadata nội bộ)</text>
+
+  <!-- Arrow 7 -> 8 -->
+  <path d="M850 1666 V1718" fill="none" stroke="#475569" stroke-width="2.5" marker-end="url(#arr)"/>
+
+  <!-- STEP 8: SAVE SQLITE -->
+  <rect x="480" y="1718" width="740" height="122" rx="12" fill="#F5F3FF" stroke="#8B5CF6" stroke-width="2"/>
+  <text x="504" y="1750" class="step-title">8. Lưu revision mới &amp; lịch sử vào SQLite</text>
+  <rect x="976" y="1732" width="226" height="24" rx="12" fill="#EDE9FE"/>
+  <text x="1089" y="1748" text-anchor="middle" class="pill" fill="#5B21B6">OPTIMISTIC LOCK · conversation.save</text>
+  <text x="504" y="1776" class="step-file" fill="#6D28D9">app/services/conversation_store.py → ConversationStore.save()</text>
+  <text x="504" y="1800" class="step-desc">Tăng revision = prev + 1, cập nhật bảng conversations và chèn cặp (user_message, assistant_reply)</text>
+  <text x="504" y="1820" class="step-desc">vào conversation_turns trong cùng transaction. Kể cả lượt hỏi thêm cũng tăng revision.</text>
+
+  <!-- Right callout: 409 -->
+  <rect x="1270" y="1730" width="392" height="98" rx="12" fill="#FEF2F2" stroke="#EF4444" stroke-width="1.5"/>
+  <text x="1290" y="1760" class="side-title" fill="#991B1B">HTTP 409 — Xung đột đồng thời</text>
+  <text x="1290" y="1784" class="side-text">Hai request trên cùng conversation_id chạy song song</text>
+  <text x="1290" y="1804" class="side-text">từ cùng một revision → lượt lưu sau bị từ chối.</text>
+  <path d="M1220 1779 H1270" fill="none" stroke="#DC2626" stroke-width="2" marker-end="url(#arr-red)"/>
+
+  <!-- Arrow 8 -> Output -->
+  <path d="M850 1840 V1882" fill="none" stroke="#059669" stroke-width="2.5" marker-end="url(#arr-green)"/>
+
+  <!-- FINAL OUTPUT -->
+  <rect x="480" y="1882" width="740" height="142" rx="14" fill="#0F172A" stroke="#10B981" stroke-width="2.5"/>
+  <text x="504" y="1916" font-size="19" font-weight="700" fill="#34D399">TRẢ VỀ ConversationProfileResponse (HTTP 200)</text>
+  <text x="504" y="1946" class="mono" font-size="13.5" fill="#E2E8F0">conversation_id · revision · request_id · status</text>
+  <text x="504" y="1970" class="mono" font-size="13.5" fill="#E2E8F0">profile (AgentProfile | null) · assistant_message · creation_feedback · builder_payload</text>
+  <text x="504" y="2002" font-size="13.5" fill="#94A3B8">Headers: X-Trace-ID, X-LLM-Attempts • Platform chỉ lấy builder_payload (khi ready) gửi Builder.</text>
+</svg>

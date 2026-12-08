@@ -7,10 +7,11 @@ import argparse
 import asyncio
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from app.clients.mock_catalog import MockSkillhub, MockToolCatalog
 from app.config import Settings
-from app.schemas.requests import ClarificationAnswer, CreateProfileRequest
+from app.schemas.requests import ConversationTurnRequest
 from app.services.profile_creation import ProfileCreationService
 from app.services.resource_retriever import ResourceRetriever
 
@@ -26,20 +27,22 @@ class DemoLLM:
     async def generate(self, messages):
         self.calls.append(list(messages))
         context = json.loads(messages[1].content)
-        answers = context.get("clarifications", [])
-        crm = next((item["answer"] for item in answers if item["field"] == "crm_system"), None)
         if "selected_resources" in context:
+            candidates = context["model_catalog"]["candidates"]
+            provider = next(iter(candidates))
+            model = candidates[provider][0]
             response = {
                 "name": "Trợ lý xuất doanh thu CRM",
                 "description": "Đọc doanh thu CRM theo kỳ và xuất dữ liệu thành file Excel.",
+                "category": "Reporting & Presentation",
                 "instructions": (
                     "Bạn hỗ trợ xuất dữ liệu doanh thu. Hỏi khoảng thời gian trước khi xử lý. "
                     "Gọi read_crm_revenue với kỳ đã nhận, sau đó gọi export_excel với các dòng dữ liệu. "
                     "Đơn vị tiền là {currency}. Không sửa dữ liệu CRM hoặc tự bịa số liệu. "
                     "Nếu đọc thất bại thì thông báo lỗi và không tuyên bố đã xuất file."
                 ),
-                "provider": "CRM", "model": "azure/crm-gpt-5.4", "model_parameters": {},
-                "model_selection_reason": "Lựa chọn cố định trong demo giả lập; chưa đánh giá model thực tế.",
+                "provider": provider, "model": model, "model_parameters": {},
+                "model_selection_reason": "Lựa chọn theo model_catalog trong demo giả lập; chưa đánh giá model thực tế.",
                 "tools": context["selected_resources"]["tools"], "skills": None,
                 "conversation_starters": ["Tôi muốn xuất doanh thu CRM ra Excel."],
                 "agent_input": {"key": "report_request", "description": "Khoảng thời gian cần lấy doanh thu."},
@@ -58,6 +61,7 @@ class DemoLLM:
                 "uncovered_task_ids": [],
             }
         else:
+            crm = context["message"] if context.get("previous_assistant_message") else None
             response = {
                 "goal": "Đọc doanh thu CRM và xuất dữ liệu ra Excel",
                 "tasks": [
@@ -78,14 +82,15 @@ class DemoLLM:
 
 async def run_demo(output_dir: Path) -> dict:
     client = DemoLLM()
-    service = ProfileCreationService(
-        ResourceRetriever(MockToolCatalog(), MockSkillhub()), client, Settings(),
-    )
-    first = await service.create(PROMPT)
-    follow_up = CreateProfileRequest(prompt=PROMPT, clarifications=[ClarificationAnswer(
-        task_id="read", field="crm_system", answer="CRM nội bộ VietinBank",
-    )])
-    final = await service.create(follow_up.prompt, follow_up.clarifications)
+    first_turn = ConversationTurnRequest(conversation_id="demo", message=PROMPT)
+    follow_up = ConversationTurnRequest(conversation_id="demo", message="CRM nội bộ VietinBank")
+    with TemporaryDirectory() as directory:
+        settings = Settings(conversation_db_path=Path(directory) / "demo.sqlite3")
+        service = ProfileCreationService(
+            ResourceRetriever(MockToolCatalog(), MockSkillhub()), client, settings,
+        )
+        first = await service.create_from_turn(first_turn)
+        final = await service.create_from_turn(follow_up)
     if first.builder_payload is not None or final.builder_payload is None:
         raise AssertionError("Demo phải chặn lượt đầu và chỉ xuất payload sau khi bổ sung CRM.")
     output_dir.mkdir(parents=True, exist_ok=True)

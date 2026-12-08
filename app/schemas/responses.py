@@ -90,3 +90,23 @@ class CreateProfileResponse(BaseModel):
         if self.creation_feedback.can_build != (self.builder_payload is not None):
             raise ValueError("Chỉ được có builder_payload khi can_build=true; bản dự thảo không có payload để gửi.")
         return self
+
+
+class AssistantMessage(BaseModel):
+    role: Literal["assistant"] = "assistant"
+    content: str = Field(min_length=1)
+
+
+class ConversationProfileResponse(CreateProfileResponse):
+    conversation_id: str
+    revision: int = Field(ge=1)
+    profile: AgentProfile | None
+    assistant_message: AssistantMessage | None = None
+
+    @model_validator(mode="after")
+    def validate_question(self) -> "ConversationProfileResponse":
+        if self.profile is None and (
+            not self.creation_feedback.missing_information or self.assistant_message is None
+        ):
+            raise ValueError("Lượt chưa có profile phải trả câu hỏi bổ sung.")
+        return self

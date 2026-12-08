@@ -9,6 +9,17 @@ from app.schemas.resources import SkillResource, ToolResource
 from app.schemas.selection import CatalogSnapshot
 
 FIXTURES_DIR = Path(__file__).resolve().parents[1] / "fixtures"
+CATALOG_PROFILES = {
+    "mock": ("tools.json", "skills.json"),
+    "mygenie": ("mygenie_tools.json", "mygenie_skills.json"),
+}
+
+
+def create_mock_catalogs(profile: str = "mock") -> tuple["MockToolCatalog", "MockSkillhub"]:
+    if profile not in CATALOG_PROFILES:
+        raise CatalogError(f"Profile catalog không hợp lệ: {profile}.")
+    tools_file, skills_file = CATALOG_PROFILES[profile]
+    return MockToolCatalog(FIXTURES_DIR / tools_file), MockSkillhub(FIXTURES_DIR / skills_file)
 
 
 def _load(path: Path) -> list:

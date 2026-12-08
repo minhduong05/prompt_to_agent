@@ -1,68 +1,18 @@
 {
+  "default_model": {
+    "provider": "MyOpenAI",
+    "model": "gpt-4.1-mini"
+  },
   "providers": {
     "VietinBank AI": [
-      "azure/gpt-4.1-GS",
+      "azure/gpt-4.1-mini",
       "azure/gpt-5.4",
-      "azure/gpt-4.1",
-      "azure/gpt-4.1-mini",
-      "azure/gpt-5-mini",
-      "text-embedding-3-small",
-      "azure/text-embedding-3-small"
-    ],
-    "CRM": [
-      "azure/crm-gpt-5.4",
-      "azure/gpt-5.3-chat",
-      "azure/gpt-4.1-GS",
-      "azure/gpt-4.1-mini"
-    ],
-    "HR": [
-      "azure/hr-gpt-5.4",
-      "azure/hr-gpt-5.3-chat",
-      "azure/gpt-4.1-mini",
-      "azure/gpt-4.1-GS"
-    ],
-    "Genie App": [
-      "azure/gpt-5.1-chat",
-      "azure/dashboard-gpt-5.4",
-      "perplexity/sonar",
-      "azure/gpt-4.1-mini",
-      "perplexity/sonar-deep-research",
-      "perplexity/sonar-reasoning-pro",
-      "azure/gpt-5.1",
-      "azure/gpt-5.2",
-      "azure/gpt-4.1",
-      "gpt-4.1-GS",
-      "azure/gpt-4.1-GS",
-      "text-embedding-3-small",
-      "azure/gpt-5-chat",
-      "azure/gpt-5",
-      "azure/gpt-5-mini",
-      "perplexity/sonar-pro",
-      "azure/gpt-5.2-chat",
-      "dall-e-3",
-      "gpt-image-1.5",
-      "gpt-image-1",
-      "azure/gpt-5.3-chat",
       "azure/text-embedding-3-small",
-      "azure/hr-gpt-5.4",
-      "azure/hr-gpt-5.3-chat",
-      "azure/crm-gpt-5.4",
-      "gpt-5.4",
-      "azure/gpt-5.4",
-      "azure/gpt-5.5",
-      "azure/gpt-image-2",
-      "azure/text-embedding-3-large",
-      "perplexity/sonar-esg"
-    ],
-    "Bot TOI": ["TOI", "TOI_LanhDao"]
+      "text-embedding-3-small"
+    ]
   },
   "excluded_agent_models": {
-    "text-embedding-3-small": "Tên thuộc nhóm embedding; chưa dùng làm model điều khiển agent.",
     "azure/text-embedding-3-small": "Tên thuộc nhóm embedding; chưa dùng làm model điều khiển agent.",
-    "azure/text-embedding-3-large": "Tên thuộc nhóm embedding; chưa dùng làm model điều khiển agent.",
-    "dall-e-3": "Tên thuộc nhóm tạo ảnh; chưa dùng làm model điều khiển agent.",
-    "gpt-image-1.5": "Tên thuộc nhóm tạo ảnh; chưa dùng làm model điều khiển agent.",
-    "gpt-image-1": "Tên thuộc nhóm tạo ảnh; chưa dùng làm model điều khiển agent.",
-    "azure/gpt-image-2": "Tên thuộc nhóm tạo ảnh; chưa dùng làm model điều khiển agent."
+    "text-embedding-3-small": "Tên thuộc nhóm embedding; chưa dùng làm model điều khiển agent."
   }
 }
