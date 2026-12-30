@@ -1,8 +1,11 @@
+"""Entrypoint ASGI của module. Router Builder giả chỉ đăng ký trong examples."""
+
+import asyncio
 from pathlib import Path
 from time import perf_counter
 from uuid import uuid4
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -43,6 +46,7 @@ async def chat_lab() -> FileResponse:
 async def trace_profile_request(request: Request, call_next):
     if request.method != "POST" or request.url.path != "/v1/agent-profiles":
         return await call_next(request)
+    # Trace theo lần gọi HTTP. Một lần gửi lại có thể dùng response cũ nhưng cần trace mới.
     trace = RequestTrace(id=uuid4().hex)
     token = current_trace.set(trace)
     start = perf_counter()
@@ -100,12 +104,25 @@ async def conversation_store_error(request: Request, exc: ConversationStoreError
     return JSONResponse(status_code=503, content={"detail": str(exc)})
 
 
+@app.get("/health", include_in_schema=False)
+async def health():
+    return {"status": "ok"}
+
+
+@app.get("/ready", include_in_schema=False)
+async def ready(service: ProfileCreationService = Depends(get_profile_service)):
+    """Kiểm tra cấu hình và dữ liệu tại chỗ. Không gửi tin hay gọi LLM."""
+    await service.retriever.retrieve(include_skills=service.settings.builder_skills_mode == "native")
+    await asyncio.to_thread(service.conversations.check_ready)
+    return {"status": "ready"}
+
+
 @app.post(
     "/v1/agent-profiles",
     response_model=ConversationProfileResponse,
     summary="Sinh profile và JSON Builder; hỏi bổ sung khi chưa đủ thông tin",
     responses={
-        409: {"description": "Một lượt khác đã cập nhật hội thoại trong lúc xử lý."},
+        409: {"description": "Hội thoại bận, xung đột phiên bản hoặc dùng lại Idempotency-Key với nội dung khác."},
         502: {"description": "LLM/kết quả sinh không hợp lệ; không phải kết luận unsupported."},
         503: {"description": "Lỗi cấu hình, catalog hoặc kho dữ liệu hội thoại."},
     },
@@ -113,5 +130,9 @@ async def conversation_store_error(request: Request, exc: ConversationStoreError
 async def create_agent_profile(
     request: ConversationTurnRequest,
     service: ProfileCreationService = Depends(get_profile_service),
+    request_key: str | None = Header(None, alias="Idempotency-Key", min_length=1, max_length=128,
+                                     pattern=r"^[A-Za-z0-9._:-]+$"),
 ) -> ConversationProfileResponse:
+    if request_key is not None:
+        return await service.create_from_turn(request, request_key=request_key)
     return await service.create_from_turn(request)

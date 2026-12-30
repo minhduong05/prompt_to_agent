@@ -6,17 +6,22 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from app.clients.llm import LLMConnectionError
+from unittest.mock import AsyncMock, patch
+
+from app.clients.llm import LLMConnectionError, LLMResponseError
 from app.config import Settings
 from app.schemas.requests import ConversationTurnRequest
 from app.schemas.requirements import ParsedRequirements
-from app.schemas.resources import ToolResource
+from app.schemas.resources import SkillResource, ToolResource
 from app.schemas.responses import ConversationProfileResponse, CreationFeedback
 from app.schemas.selection import CatalogSnapshot, ResourceSelection
 from app.services.creation_feedback import build_creation_feedback
 from app.services.profile_creation import ProfileCreationService
 from app.services.profile_generator import ProfileGenerationError, ProfileGenerator
 from app.services.resource_selector import ResourceSelector
+from app.services.requirement_parser import RequirementParser
+from app.services.builder_model_catalog import BuilderModelCatalog, DefaultModelChoice
+from app.schemas.profile import AgentProfile
 
 
 class FakeLLM:
@@ -51,15 +56,13 @@ def proposal(status="covered"):
             "tool_names": ["read_crm_revenue"] if status == "covered" else [],
             "reason": "Kết quả đánh giá catalog",
         }],
-        "uncovered_task_ids": ["read"] if status == "uncovered" else [],
     }
 
 
 def catalog():
     return CatalogSnapshot(tools=[ToolResource(
         name="read_crm_revenue", description="Đọc dữ liệu CRM", version="1.0",
-        binding_ref="crm-reader", capabilities=["crm.revenue.read"],
-        dependencies=[], required_permissions=[], availability="available",
+        capabilities=["crm.revenue.read"], availability="available",
     )])
 
 
@@ -67,9 +70,8 @@ def profile_data(with_tool=True, provider="MyOpenAI", model="gpt-4.1-mini"):
     return {
         "name": "Agent doanh thu", "description": "Đọc doanh thu theo kỳ",
         "provider": provider, "model": model,
-        "model_selection_reason": "Đề xuất theo cấu hình Builder; chưa có benchmark deployment.",
         "instructions": "Nhận kỳ báo cáo khi chạy, đọc dữ liệu và trả kết quả; báo lỗi nếu đọc thất bại.",
-        "tools": [{"name": "read_crm_revenue"}] if with_tool else [], "skills": [],
+        "tools": ["read_crm_revenue"] if with_tool else [], "skills": [],
         "agent_input": {"key": "request", "description": "Kỳ báo cáo cần đọc"},
         "agent_output": {"key": "revenue", "description": "Dữ liệu doanh thu"},
         "variables": {},
@@ -86,6 +88,40 @@ def checked(requirements=None, snapshot=None, selection=None):
 
 
 class FeedbackTests(unittest.TestCase):
+    def test_uncovered_requires_evidence_and_complete_task_coverage(self):
+        req, snapshot, result = checked(selection=proposal("uncovered"))
+        self.assertEqual(result.selection.task_coverage[0].status, "unknown")
+        self.assertEqual(build_creation_feedback(req, result, snapshot).status, "needs_clarification")
+        result.selection.task_coverage[0].status = "uncovered"
+        with self.assertRaisesRegex(ValueError, "bằng chứng"):
+            build_creation_feedback(req, result, snapshot)
+        result.selection.task_coverage.clear()
+        with self.assertRaisesRegex(ValueError, "Coverage"):
+            build_creation_feedback(req, result, snapshot)
+
+    def test_disabled_tool_cannot_satisfy_requirement(self):
+        snapshot = catalog()
+        snapshot.tools[0].availability = "unavailable"
+        req, _, result = checked(snapshot=snapshot, selection=proposal("uncovered"))
+        self.assertEqual(build_creation_feedback(req, result, snapshot).status, "unsupported")
+
+    def test_blank_model_and_starter_are_rejected(self):
+        with self.assertRaises(ValueError):
+            DefaultModelChoice(provider=" ", model="chat")
+        with self.assertRaises(ValueError):
+            BuilderModelCatalog(providers={"demo": ["chat", " "]})
+        with self.assertRaises(ValueError):
+            AgentProfile(**profile_data(), conversation_starters=["  "])
+
+    def test_inconsistent_conversation_is_rejected(self):
+        data = dict(request_id="id", conversation_id="session", revision=1, profile=None,
+                    creation_feedback=CreationFeedback(can_build=False, user_message="CRM?",
+                        missing_information=[{"field": "crm", "reason": "missing", "question": "CRM?"}]))
+        with self.assertRaisesRegex(ValueError, "status phải"):
+            ConversationProfileResponse(**data, status="ready")
+        with self.assertRaisesRegex(ValueError, "câu hỏi"):
+            ConversationProfileResponse(**data, status="needs_clarification")
+
     def test_runtime_input_does_not_block_and_missing_configuration_does(self):
         req, snapshot, result = checked()
         self.assertTrue(build_creation_feedback(req, result, snapshot).can_build)
@@ -100,7 +136,7 @@ class FeedbackTests(unittest.TestCase):
         self.assertEqual(feedback.status, "needs_clarification")
         self.assertIn("Bạn dùng CRM nào?", feedback.user_message)
 
-    def test_missing_only_absent_capability_and_optional_task_does_not_block(self):
+    def test_missing_only_absent_capability_and_no_usable_optional_task(self):
         data = requirements_data()
         data["tasks"][0]["required_capabilities"].append("report.export.xlsx")
         for required in (True, False):
@@ -111,23 +147,34 @@ class FeedbackTests(unittest.TestCase):
                 )
                 feedback = build_creation_feedback(req, result, snapshot)
                 self.assertEqual([item.capability for item in feedback.missing_capabilities], ["report.export.xlsx"])
-                self.assertEqual(feedback.can_build, not required)
-                self.assertEqual(feedback.status, "unsupported" if required else "ready")
+                self.assertFalse(feedback.can_build)
+                self.assertEqual(feedback.status, "unsupported" if required else "needs_clarification")
 
-    def test_unknown_is_not_reported_as_missing_and_optional_unknown_does_not_block(self):
+    def test_missing_capabilities_exclude_approved_aliases(self):
+        data = requirements_data()
+        data["tasks"][0]["required_capabilities"] = ["document.approval.submit", "communication.zalo_oa.send"]
+        snapshot = catalog()
+        snapshot.tools[0].capabilities = ["approval.submit"]
+        req, snapshot, result = checked(
+            ParsedRequirements.model_validate(data), snapshot, proposal("uncovered"),
+        )
+        feedback = build_creation_feedback(req, result, snapshot)
+        self.assertEqual([m.capability for m in feedback.missing_capabilities], ["communication.zalo_oa.send"])
+
+    def test_unknown_only_task_requires_clarification_even_if_optional(self):
         for required in (True, False):
             data = requirements_data()
             data["tasks"][0]["required"] = required
             snapshot = catalog()
-            snapshot.tools[0].required_permissions = ["crm.read"]
+            snapshot.tools[0].availability = "unknown"
             req, snapshot, result = checked(ParsedRequirements.model_validate(data), snapshot)
             feedback = build_creation_feedback(req, result, snapshot)
             self.assertEqual(feedback.missing_capabilities, [])
             self.assertTrue(feedback.verification_issues)
-            self.assertEqual(feedback.can_build, not required)
-            self.assertEqual(feedback.status, "needs_clarification" if required else "ready")
+            self.assertFalse(feedback.can_build)
+            self.assertEqual(feedback.status, "needs_clarification")
             with self.assertRaises(ValueError):
-                CreationFeedback.model_validate({**feedback.model_dump(), "can_build": required})
+                CreationFeedback.model_validate({**feedback.model_dump(), "can_build": True})
 
 
 class GeneratorTests(unittest.IsolatedAsyncioTestCase):
@@ -140,36 +187,33 @@ class GeneratorTests(unittest.IsolatedAsyncioTestCase):
             "Đọc CRM", self.req, self.result, self.feedback,
         )
 
-    async def test_metadata_is_rebound_from_catalog_and_context_keeps_input_contract(self):
-        data = profile_data()
-        data["tools"][0].update(description="Bịa mô tả", version="invented", binding_ref="invented")
-        client = FakeLLM(data)
+    async def test_resources_order_and_context_keep_input_contract(self):
+        client = FakeLLM(profile_data())
         profile = await self.generate(client)
-        self.assertEqual(profile.tools[0].binding_ref, "crm-reader")
-        self.assertEqual(profile.tools[0].version, "1.0")
-        self.assertEqual(profile.tools[0].description, "Đọc dữ liệu CRM")
+        self.assertEqual(profile.tools, ["read_crm_revenue"])
+        self.assertIsNone(profile.skills)
         payload = json.loads(client.calls[0][1].content)
         self.assertEqual(payload["requirements"]["runtime_inputs"][0]["key"], "period")
+        self.assertEqual(payload["selected_resources"]["tools"][0]["description"], "Đọc dữ liệu CRM")
+        self.assertNotIn("resource_metadata", payload)
         self.assertTrue(payload["creation_feedback"]["can_build"])
         self.assertEqual(payload["model_catalog"]["candidates"], {"MyOpenAI": ["gpt-4.1-mini"]})
         self.assertNotIn("{{schema}}", client.calls[0][0].content)
 
-    async def test_invalid_model_pair_or_specialized_model_requires_repair(self):
-        # Chế độ default chỉ chấp nhận MyOpenAI / gpt-4.1-mini
+    async def test_default_mode_binds_provider_model_and_catalog_mode_validates(self):
+        # Chế độ default: server tự gắn đúng cặp mặc định, không tốn vòng LLM sửa.
         for provider, model in (
             ("Invented", "gpt-4.1-mini"),
             ("VietinBank AI", "azure/gpt-4.1-mini"),
             ("MyOpenAI", "gpt-5.4"),
         ):
             with self.subTest(mode="default", provider=provider, model=model):
-                invalid = profile_data(provider=provider, model=model)
-                client = FakeLLM(invalid, profile_data())
+                client = FakeLLM(profile_data(provider=provider, model=model))
                 result = await self.generate(client, builder_model_mode="default")
-                self.assertEqual(len(client.calls), 2)
+                self.assertEqual(len(client.calls), 1)
                 self.assertEqual((result.provider, result.model), ("MyOpenAI", "gpt-4.1-mini"))
-                self.assertEqual(result.model_parameters, {})
 
-        # Chế độ catalog chấp nhận VietinBank AI với azure/gpt-4.1-mini và azure/gpt-5.4, loại trừ embedding
+        # Chế độ catalog: chấp nhận VietinBank AI với azure/gpt-4.1-mini và azure/gpt-5.4, loại trừ embedding.
         for provider, model in (
             ("Invented", "azure/gpt-4.1-mini"),
             ("CRM", "azure/gpt-4.1-mini"),
@@ -184,38 +228,51 @@ class GeneratorTests(unittest.IsolatedAsyncioTestCase):
                 result = await self.generate(client, builder_model_mode="catalog")
                 self.assertEqual(len(client.calls), 2)
                 self.assertEqual((result.provider, result.model), ("VietinBank AI", "azure/gpt-4.1-mini"))
-                self.assertEqual(result.model_parameters, {})
 
-    async def test_model_parameters_are_always_default_and_model_choice_is_required(self):
-        invalid = profile_data()
-        invalid["model_parameters"] = {"temperature": 0.5}
-        with self.assertRaises(ProfileGenerationError):
-            await self.generate(FakeLLM(invalid), profile_max_repairs=0)
-        for key in ("provider", "model", "model_selection_reason"):
+    async def test_removed_fields_are_forbidden_and_model_choice_required_in_catalog_mode(self):
+        for extra_field in ("model_parameters", "category", "model_selection_reason"):
             invalid = profile_data()
-            del invalid[key]
+            invalid[extra_field] = {} if extra_field == "model_parameters" else "General"
             with self.assertRaises(ProfileGenerationError):
                 await self.generate(FakeLLM(invalid), profile_max_repairs=0)
+        for key in ("provider", "model"):
+            invalid = profile_data(provider="VietinBank AI", model="azure/gpt-4.1-mini")
+            del invalid[key]
+            with self.assertRaises(ProfileGenerationError):
+                await self.generate(FakeLLM(invalid), builder_model_mode="catalog", profile_max_repairs=0)
 
     async def test_fabricated_missing_or_duplicate_resources_require_repair(self):
-        for tools in ([{"name": "imaginary"}], [], [{"name": "read_crm_revenue"}] * 2):
+        for tools in (["imaginary"], [], ["read_crm_revenue"] * 2):
             invalid = profile_data()
             invalid["tools"] = tools
             client = FakeLLM(invalid, profile_data())
             profile = await self.generate(client)
             self.assertEqual(len(client.calls), 2)
             self.assertEqual(client.calls[0][:2], client.calls[1][:2])
-            self.assertEqual(len(profile.tools), 1)
+            self.assertEqual(profile.tools, ["read_crm_revenue"])
 
-    async def test_placeholder_requires_defined_non_null_variable(self):
-        invalid = profile_data()
-        invalid["instructions"] = "Đọc dữ liệu tại {crm_system}."
-        for variables in ({}, {"crm_system": {"description": "CRM", "value": None}}):
-            invalid["variables"] = variables
-            with self.assertRaises(ProfileGenerationError):
-                await self.generate(FakeLLM(invalid), profile_max_repairs=0)
-        invalid["variables"]["crm_system"]["value"] = "CRM nội bộ"
-        self.assertIn("{crm_system}", (await self.generate(FakeLLM(invalid))).instructions)
+    async def test_placeholder_keeps_valued_variables_and_unwraps_runtime_or_null(self):
+        # Lỗi thực tế ở test live: LLM hay viết {period} (runtime input) hoặc {crm_system} (null) trong instructions.
+        data = profile_data()
+        data["instructions"] = "Đọc kỳ {period} tại {crm_system} với đơn vị {currency}."
+        for variables, expected_snippet in (
+            ({}, "Đọc kỳ period tại crm_system với đơn vị currency."),
+            (
+                {"crm_system": {"description": "CRM", "value": None}, "currency": {"description": "Tiền tệ", "value": "VND"}},
+                "Đọc kỳ period tại crm_system với đơn vị {currency}.",
+            ),
+        ):
+            data["variables"] = variables
+            generated = await self.generate(FakeLLM(data), profile_max_repairs=0)
+            self.assertEqual(generated.instructions, expected_snippet)
+
+    async def test_starters_are_deduplicated_before_builder_without_an_extra_call(self):
+        data = profile_data()
+        data["conversation_starters"] = [" Bắt đầu ", "Xem báo cáo", "Bắt đầu", "Xem báo cáo"]
+        client = FakeLLM(data)
+        profile = await self.generate(client, profile_max_repairs=0)
+        self.assertEqual(profile.conversation_starters, ["Bắt đầu", "Xem báo cáo"])
+        self.assertEqual(len(client.calls), 1)
 
     async def test_json_validation_repair_and_failure(self):
         for invalid in ('{"name":"one","name":"two"}', '{"name":NaN}', '[]', '{broken'):
@@ -292,6 +349,27 @@ class PipelineTests(unittest.IsolatedAsyncioTestCase):
                 if case == "unknown":
                     self.assertFalse(response.creation_feedback.missing_capabilities)
 
+    async def test_false_local_task_never_exports_or_claims_success(self):
+        data = requirements_data()
+        data["tasks"][0]["requires_external_resources"] = False
+        invalid = proposal()
+        invalid["selected_tools"] = []
+        invalid["task_coverage"][0].update(tool_names=[], reason="Đã có đủ công cụ đọc CRM")
+        client = FakeLLM(data, invalid, profile_data(with_tool=False))
+
+        class Retriever:
+            async def retrieve(self, *, include_skills=True):
+                return catalog()
+
+        service = ProfileCreationService(Retriever(), client, self.settings)
+        result = await service.create_from_turn(ConversationTurnRequest(conversation_id="crm", message="Đọc CRM"))
+        self.assertEqual(result.status, "needs_clarification")
+        self.assertIsNone(result.builder_payload)
+        self.assertFalse(result.creation_feedback.can_build)
+        self.assertNotIn("Đã có đủ", result.assistant_message.content)
+        self.assertIn("Đọc doanh thu", result.assistant_message.content)
+        self.assertTrue(service.conversations.load("crm").requirements.tasks[0].requires_external_resources)
+
     async def test_technical_failure_stops_pipeline(self):
         client = FakeLLM(LLMConnectionError("offline"))
 
@@ -304,3 +382,42 @@ class PipelineTests(unittest.IsolatedAsyncioTestCase):
                 ConversationTurnRequest(conversation_id="chat", message="Đọc CRM"),
             )
         self.assertEqual(len(client.calls), 1)
+
+
+class GenerationBoundaryTests(unittest.IsolatedAsyncioTestCase):
+    def test_each_prompt_requires_one_schema(self):
+        original = Path.read_text
+        for template in ("empty", "{{schema}}{{schema}}"):
+            def read_template(path, *args, **kwargs):
+                if path.suffix == ".md":
+                    return template
+                return original(path, *args, **kwargs)
+
+            with patch.object(Path, "read_text", read_template):
+                for component in (RequirementParser, ResourceSelector, ProfileGenerator):
+                    with self.subTest(component=component), self.assertRaisesRegex(ValueError, "schema"):
+                        component(FakeLLM(), Settings())
+
+    async def test_non_text_client_and_skill_in_disabled_mode(self):
+        client = AsyncMock()
+        client.generate.return_value = None
+        req, snapshot, result = checked()
+        feedback = build_creation_feedback(req, result, snapshot)
+        with self.assertRaises(LLMResponseError):
+            await RequirementParser(client, Settings()).parse_turn("CRM")
+        generator = ProfileGenerator(client, Settings())
+        with self.assertRaises(LLMResponseError):
+            await generator.generate("CRM", req, result, feedback)
+        result.skills.append(SkillResource(name="disabled"))
+        with self.assertRaises(ProfileGenerationError):
+            await generator.generate("CRM", req, result, feedback)
+        self.assertEqual(client.generate.await_count, 2)
+
+    async def test_profile_repair_includes_error_path(self):
+        client = FakeLLM({"name": ["invalid"]}, profile_data())
+        req, snapshot, result = checked()
+        profile = await ProfileGenerator(client, Settings()).generate(
+            "CRM", req, result, build_creation_feedback(req, result, snapshot))
+        self.assertEqual(profile.name, profile_data()["name"])
+        self.assertIn("name", client.calls[1][-1].content)
+        self.assertNotIn("invalid", client.calls[1][-1].content)

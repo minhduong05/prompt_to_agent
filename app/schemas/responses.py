@@ -26,10 +26,9 @@ class MissingCapability(BaseModel):
 
 
 class VerificationIssue(BaseModel):
-    """Điểm cần xác minh; không phải năng lực đã xác nhận là thiếu."""
+    """Nhiệm vụ có coverage=unknown: chưa xác minh được, không phải đã xác nhận thiếu."""
 
-    task_id: str
-    code: str = Field(min_length=1)
+    task_id: str = Field(min_length=1)
     message: str = Field(min_length=1)
     required: bool = True
 

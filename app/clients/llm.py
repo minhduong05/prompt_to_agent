@@ -9,6 +9,8 @@ Endpoint cấu hình là URL đầy đủ; client không tự thêm đường d�
 import asyncio
 import json
 import socket
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from dataclasses import asdict, dataclass
 from http.client import HTTPException as HTTPProtocolError
 from typing import Literal, Protocol
@@ -28,9 +30,24 @@ class LLMConfigurationError(LLMError):
 
 
 class LLMConnectionError(LLMError):
-    def __init__(self, message: str, *, retryable: bool = False):
+    def __init__(self, message: str, *, retryable: bool = False, status: int | None = None,
+                 retry_after: float = 0):
         super().__init__(message)
         self.retryable = retryable
+        self.status = status
+        self.retry_after = retry_after
+
+
+def _retry_after(value: str | None) -> float:
+    """Retry-After có thể là số giây hoặc thời điểm HTTP theo UTC."""
+    if not value:
+        return 0
+    try:
+        if value.strip().isdecimal():
+            return float(value)
+        return max(0, (parsedate_to_datetime(value) - datetime.now(timezone.utc)).total_seconds())
+    except (TypeError, ValueError, OverflowError):
+        return 0
 
 
 class LLMResponseError(LLMError):
@@ -65,13 +82,17 @@ class ChatCompletionsClient:
     async def generate(self, messages: list[ChatMessage]) -> str:
         if not messages:
             raise ValueError("Danh sách messages không được rỗng.")
+        # Retry ở đây xử lý lỗi kết nối. Sửa JSON sai schema thuộc từng bước nghiệp vụ.
         for attempt in range(self.settings.llm_max_retries + 1):
             try:
                 return await asyncio.to_thread(self._send, messages)
             except LLMConnectionError as exc:
                 if not exc.retryable or attempt == self.settings.llm_max_retries:
                     raise
-                delay = min(2 ** attempt, 4)
+                # Hạn mức model cần thời gian hồi phục dài hơn lỗi mạng thông thường.
+                delay = max(exc.retry_after, (5 if exc.status == 429 else 1) * 2 ** attempt)
+                if delay > self.settings.llm_timeout_seconds:
+                    raise
                 trace_event("llm.retry", retry=attempt + 1, delay_seconds=delay)
                 await asyncio.sleep(delay)
         raise AssertionError("Unreachable retry state")
@@ -108,10 +129,11 @@ class ChatCompletionsClient:
         except HTTPError as exc:
             status = exc.code
             trace_event("llm.http_error", status=status)
+            retry_after = _retry_after((exc.headers or {}).get("Retry-After"))
             exc.close()
             raise LLMConnectionError(
                 f"LLM trả HTTP {status}.",
-                retryable=status in {408, 429, 500, 502, 503, 504},
+                retryable=status in {408, 429, 500, 502, 503, 504}, status=status, retry_after=retry_after,
             ) from None
         except (URLError, TimeoutError, socket.timeout, OSError, HTTPProtocolError) as exc:
             trace_event("llm.transport_error", error=type(exc).__name__)
@@ -123,7 +145,7 @@ class ChatCompletionsClient:
             data = json.loads(raw)
             choice = data["choices"][0]
             message = choice["message"]
-        except (ValueError, TypeError, KeyError, IndexError):
+        except (ValueError, TypeError, KeyError, IndexError, RecursionError):
             raise LLMResponseError("Response không đúng giao thức chat_completions.") from None
         if not isinstance(choice, dict) or not isinstance(message, dict):
             raise LLMResponseError("Response không đúng giao thức chat_completions.")

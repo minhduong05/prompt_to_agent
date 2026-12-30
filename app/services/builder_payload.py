@@ -6,10 +6,11 @@ import re
 from app.clients.llm import LLMError
 from app.config import Settings
 from app.schemas.builder import BuilderAgentPayload, NativeSkillsBuilderPayload
-from app.schemas.profile import AgentProfile
+from app.schemas.profile import PLACEHOLDER_PATTERN, AgentProfile
 from app.schemas.requirements import ParsedRequirements
 from app.schemas.responses import CreationFeedback
 from app.services.builder_model_catalog import BuilderModelCatalog
+from app.services.intent_checks import check_instructions
 
 
 class BuilderPayloadError(LLMError):
@@ -18,7 +19,7 @@ class BuilderPayloadError(LLMError):
 
 def build_builder_payload(
     profile: AgentProfile, requirements: ParsedRequirements,
-    feedback: CreationFeedback, settings: Settings,
+    feedback: CreationFeedback, settings: Settings, *, catalog_names: set[str] | None = None,
 ) -> NativeSkillsBuilderPayload | BuilderAgentPayload | None:
     """Chỉ xuất payload khi đủ điều kiện, với đúng các trường của Builder."""
     feedback = CreationFeedback.model_validate(feedback.model_dump(), strict=True)
@@ -37,11 +38,14 @@ def build_builder_payload(
             variable = profile.variables.get(match.group(1))
             if variable is None or variable.value is None:
                 raise ValueError("Không được xuất placeholder chưa có giá trị sang Builder.")
-            return str(variable.value) if isinstance(variable.value, str) else json.dumps(variable.value, ensure_ascii=False)
+            if isinstance(variable.value, str):
+                return variable.value
+            return json.dumps(variable.value, ensure_ascii=False, allow_nan=False)
 
-        instructions = re.sub(
-            r"(?<!\{)\{([A-Za-z_][A-Za-z0-9_]*)\}(?!\})", substitute, profile.instructions,
-        )
+        # Kiểm tra lại sau khi thay biến vì giá trị được chèn có thể chứa tên tool.
+        instructions = PLACEHOLDER_PATTERN.sub(substitute, profile.instructions)
+        if catalog_names:
+            check_instructions(instructions, profile.tools, catalog_names)
         sections = [instructions, "ĐẦU VÀO KHI CHẠY\n" + profile.agent_input.description]
         if requirements.runtime_inputs:
             sections.append("\n".join(
@@ -54,7 +58,7 @@ def build_builder_payload(
                 f"- {name}: {variable.description}. " + (
                     "Chưa có giá trị; hỏi người dùng khi chạy nếu cần, không tự suy đoán."
                     if variable.value is None else
-                    "Giá trị đã xác định: " + json.dumps(variable.value, ensure_ascii=False) + "."
+                    "Giá trị đã xác định: " + json.dumps(variable.value, ensure_ascii=False, allow_nan=False) + "."
                 ) for name, variable in profile.variables.items()
             ))
         if requirements.constraints:
@@ -63,16 +67,20 @@ def build_builder_payload(
             "KẾT QUẢ CẦN TRẢ\n" + profile.agent_output.description
             + "\nYêu cầu nghiệp vụ: " + requirements.expected_output
         )
+        compiled = "\n\n".join(sections)
+        if PLACEHOLDER_PATTERN.search(compiled):
+            raise ValueError("Chỉ dẫn cuối cùng còn placeholder chưa xác định.")
         data = {
             "name": profile.name, "description": profile.description,
-            "instructions": "\n\n".join(sections),
+            "instructions": compiled,
+            # Builder dùng tham số mặc định (giao diện MyGenie để Model Parameters mặc định).
             "provider": profile.provider, "model": profile.model, "model_parameters": {},
-            "tools": [item.name for item in profile.tools],
+            "tools": list(profile.tools),
             "conversation_starters": profile.conversation_starters or ["Hãy hướng dẫn tôi bắt đầu."],
         }
         if settings.builder_skills_mode == "native":
             return NativeSkillsBuilderPayload.model_validate({
-                **data, "skills": [item.name for item in profile.skills or []],
+                **data, "skills": list(profile.skills or []),
             }, strict=True)
         return BuilderAgentPayload.model_validate(data, strict=True)
     except ValueError:

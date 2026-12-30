@@ -19,10 +19,9 @@ class DemoLLM:
             "selected_skills": ["monthly_revenue_analysis"],
             "task_coverage": [
                 {"task_id": "read", "status": "covered", "tool_names": ["read_crm_revenue"], "skill_names": [], "reason": "Tool mẫu đọc CRM."},
-                {"task_id": "aggregate", "status": "covered", "tool_names": [], "skill_names": ["monthly_revenue_analysis"], "reason": "Skill mẫu tổng hợp doanh thu; phụ thuộc tool đọc CRM."},
+                {"task_id": "aggregate", "status": "covered", "tool_names": [], "skill_names": ["monthly_revenue_analysis"], "reason": "Skill mẫu tổng hợp doanh thu theo tháng (độc lập với tool)."},
                 {"task_id": "export", "status": "covered", "tool_names": ["export_excel"], "skill_names": [], "reason": "Tool mẫu xuất Excel."},
             ],
-            "uncovered_task_ids": [],
         }, ensure_ascii=False)
 
 

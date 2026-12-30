@@ -1,4 +1,6 @@
-from pydantic import BaseModel, ConfigDict, Field
+import unicodedata
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class ConversationTurnRequest(BaseModel):
@@ -8,3 +10,10 @@ class ConversationTurnRequest(BaseModel):
 
     conversation_id: str = Field(min_length=1, max_length=200)
     message: str = Field(min_length=1, max_length=12000)
+
+    @field_validator("conversation_id", "message")
+    @classmethod
+    def visible_text(cls, value: str) -> str:
+        if not any(not c.isspace() and unicodedata.category(c)[0] in "LNPS" for c in value):
+            raise ValueError("Cần ít nhất một ký tự hiển thị.")
+        return value

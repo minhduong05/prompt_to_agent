@@ -11,13 +11,14 @@ from unittest.mock import patch
 
 from app.clients.catalog import CatalogError
 from app.clients.llm import ChatMessage, LLMConfigurationError, LLMConnectionError
+from app.config import Settings
 from app.schemas.requirements import ParsedRequirements
 from app.schemas.responses import MissingInformation
-from app.services.conversation_store import ConversationConflictError, ConversationState, ConversationStore
+from app.services.conversation_store import ConversationConflictError, ConversationState, ConversationStore, ConversationStoreError
 from main import app, get_profile_service
 
 
-async def call_api(body):
+async def call_api(body, *, method="POST", path="/v1/agent-profiles", request_key=None):
     messages = []
 
     async def receive():
@@ -28,21 +29,82 @@ async def call_api(body):
 
     scope = {
         "type": "http", "asgi": {"version": "3.0", "spec_version": "2.4"},
-        "http_version": "1.1", "method": "POST", "scheme": "http",
-        "path": "/v1/agent-profiles", "raw_path": b"/v1/agent-profiles",
+        "http_version": "1.1", "method": method, "scheme": "http",
+        "path": path, "raw_path": path.encode(),
         "query_string": b"", "root_path": "",
         "headers": [(b"content-type", b"application/json")],
         "server": ("test", 80), "client": ("127.0.0.1", 1234),
     }
+    if request_key is not None:
+        scope["headers"].append((b"idempotency-key", request_key.encode()))
     await asyncio.wait_for(app(scope, receive, send), timeout=3)
     status = next(message["status"] for message in messages if message["type"] == "http.response.start")
     data = b"".join(message.get("body", b"") for message in messages if message["type"] == "http.response.body")
+    if method == "GET":
+        return status, dict(messages[0]["headers"]), data
     return status, json.loads(data)
 
 
 class ApiTests(unittest.IsolatedAsyncioTestCase):
     def tearDown(self):
         app.dependency_overrides.clear()
+
+    async def test_studio_entrypoint_and_isolated_builder(self):
+        code, headers, _ = await call_api(None, method="GET", path="/")
+        self.assertIn(code, (302, 307))
+        self.assertEqual(headers[b"location"], b"/chat-lab")
+        code, headers, html = await call_api(None, method="GET", path="/chat-lab")
+        self.assertEqual((code, headers[b"cache-control"]), (200, b"no-store"))
+        self.assertIn(b"lab.js", html)
+        self.assertEqual((await call_api(None, method="GET", path="/api/agents"))[0], 404)
+
+    async def test_service_configuration_errors(self):
+        body = {"conversation_id": "local", "message": "Read CRM"}
+        with patch("main.Settings.from_env", side_effect=ValueError("hidden")):
+            status, data = await call_api(body)
+            self.assertEqual(status, 503)
+            self.assertNotIn("hidden", data["detail"])
+        with patch("main.Settings.from_env", return_value=Settings()):
+            status, data = await call_api(body)
+            self.assertEqual(status, 503)
+            self.assertIn("LLM", data["detail"])
+
+    async def test_conversation_errors_keep_http_status(self):
+        for error, code in [(ConversationConflictError("conflict"), 409),
+                            (ConversationStoreError("store"), 503)]:
+            class Unavailable:
+                async def create_from_turn(self, request):
+                    raise error
+
+            app.dependency_overrides[get_profile_service] = Unavailable
+            status, data = await call_api({"conversation_id": "local", "message": "Read CRM"})
+            self.assertEqual((status, data), (code, {"detail": str(error)}))
+
+    async def test_retry_key_persists_across_instances_and_is_scoped_to_conversation(self):
+        from app.clients.mock_catalog import create_mock_catalogs
+        from app.services.profile_creation import ProfileCreationService
+        from app.services.resource_retriever import ResourceRetriever
+        from examples.run_chat_lab import LabDemoLLM
+
+        temp = self.enterContext(TemporaryDirectory())
+        cfg = Settings(conversation_db_path=Path(temp) / "api.db")
+        llm = LabDemoLLM()
+        app.dependency_overrides[get_profile_service] = lambda: ProfileCreationService(
+            ResourceRetriever(*create_mock_catalogs()), llm, cfg,
+        )
+        msg = dict(conversation_id="a", message="Tạo trợ lý hỏi đáp")
+        first = await call_api(msg, request_key="key-1")
+        self.assertEqual(first[0], 200)
+        self.assertEqual(len(llm.calls), 3)
+        self.assertEqual(await call_api(msg, request_key="key-1"), first)
+        self.assertEqual((await call_api(dict(msg, message="Khác"), request_key="key-1"))[0], 409)
+        self.assertEqual((await call_api(msg, request_key=" "))[0], 422)
+        self.assertEqual(len(llm.calls), 3)
+        second = await call_api(msg, request_key="key-2")
+        self.assertEqual(second[1]["revision"], 2)
+        self.assertEqual(await call_api(msg, request_key="key-1"), first)
+        self.assertEqual((await call_api(dict(msg, conversation_id="b"), request_key="key-1"))[1]["revision"], 1)
+        self.assertEqual((await call_api(msg))[1]["revision"], 3)
 
     async def test_bad_input_does_not_call_service(self):
         class UnusedService:
@@ -55,6 +117,8 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
             {"prompt": "old format"},
             {"messages": [{"role": "user", "content": "old format"}]},
             {"conversation_id": "chat", "message": "   "},
+            {"conversation_id": "chat", "message": "\u200b\ufeff"},
+            {"conversation_id": "\u2060", "message": "test"},
             {"conversation_id": "   ", "message": "request"},
             {"conversation_id": "chat", "message": "x" * 12001},
             {"conversation_id": "chat", "message": "request", "clarifications": []},
@@ -81,7 +145,6 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_conversation_questions_and_profile_updates_use_the_same_request(self):
         from app.clients.mock_catalog import MockSkillhub, MockToolCatalog
-        from app.config import Settings
         from app.services.profile_creation import ProfileCreationService
         from app.services.resource_retriever import ResourceRetriever
         from examples.builder_payload_demo import DemoLLM, PROMPT
@@ -163,7 +226,6 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_vague_first_turn_only_asks_for_clarification(self):
         from app.clients.mock_catalog import MockSkillhub, MockToolCatalog
-        from app.config import Settings
         from app.services.profile_creation import ProfileCreationService
         from app.services.resource_retriever import ResourceRetriever
         from examples.builder_payload_demo import DemoLLM
@@ -237,6 +299,25 @@ class ConversationStoreTests(unittest.TestCase):
                 ChatMessage("user", "Tạo báo cáo"), ChatMessage("assistant", "CRM nào?"),
                 ChatMessage("user", "CRM Techcombank"),
             ))
+
+    def test_windowed_load_keeps_latest_complete_turns_without_deleting_any(self):
+        with TemporaryDirectory() as directory:
+            store = ConversationStore(Path(directory) / "history.db")
+            req = ParsedRequirements(
+                goal="CRM", expected_output="Excel",
+                missing_information=[MissingInformation(field="crm", reason="Chưa rõ", question="CRM nào?")],
+            )
+            for i in range(1, 26):
+                store.save("long", ConversationState(i, req, "CRM nào?"),
+                           user_message=str(i).ljust(12000, "x"), assistant_reply="CRM nào?")
+            latest = store.load("long", max_history_chars=25000)
+            self.assertTrue(latest.history_truncated)
+            self.assertEqual(latest.revision, 25)
+            self.assertEqual(latest.requirements, req)
+            entire = store.load("long")
+            self.assertEqual(len(entire.history), 50)
+            self.assertEqual(latest.history, entire.history[-4:])
+            self.assertFalse(entire.history_truncated)
 
     def test_old_database_keeps_summary_and_starts_recording_new_turns(self):
         with TemporaryDirectory() as directory:

@@ -1,43 +1,29 @@
-"""Metadata từ catalog để tìm, đánh giá và chọn tool/skill.
+"""Metadata catalog dùng để chọn và kiểm tra tool/skill.
 
-Resource mở rộng Reference trong profile.py bằng metadata phục vụ lựa chọn.
-Tài nguyên được định danh bằng source + name; không yêu cầu ID từ catalog.
-Với metadata dạng danh sách: None nghĩa là chưa được catalog cung cấp;
-[] nghĩa là catalog xác nhận danh sách rỗng. Không coi metadata chưa biết
-là bằng chứng tài nguyên đã đủ năng lực, phụ thuộc hoặc quyền sử dụng.
+Tool (Tool Market / MCP Servers) và Skill (Skillhub) là hai nguồn ĐỘC LẬP,
+nằm ở hai danh sách riêng của CatalogSnapshot nên không cần trường source,
+và không có quan hệ phụ thuộc giữa chúng (giao diện MyGenie cũng không có).
+Thẻ trên MyGenie chỉ hiển thị tên, mô tả, phiên bản/trạng thái; capabilities
+là nhãn năng lực server dùng để kiểm chứng lựa chọn bằng code.
+capabilities=None nghĩa là catalog chưa cung cấp, không phải danh sách rỗng.
 """
 
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from app.schemas.profile import SkillReference, ToolReference
 
-
-class ResourceDependency(BaseModel):
-    """Tham chiếu tài nguyên phụ thuộc theo nguồn và tên; phiên bản nếu có."""
-
-    source: Literal["tool_market", "skillhub"]
+class CatalogResource(BaseModel):
     name: str = Field(min_length=1)
+    description: str | None = Field(default=None, min_length=1)
     version: str | None = Field(default=None, min_length=1)
-    required: bool = True
-
-
-class ToolResource(ToolReference):
-    """Tool từ Tool Market, kèm metadata để kiểm tra mức phù hợp."""
-
     capabilities: list[str] | None = None
-    input_schema: dict[str, Any] | bool | None = None
-    output_schema: dict[str, Any] | bool | None = None
-    dependencies: list[ResourceDependency] | None = None
-    required_permissions: list[str] | None = None
     availability: Literal["available", "unavailable", "unknown"] = "unknown"
 
 
-class SkillResource(SkillReference):
-    """Skill từ Skillhub, kèm năng lực và các tool/skill phụ thuộc."""
+class ToolResource(CatalogResource):
+    """Một MCP server/tool trong Tool Market."""
 
-    capabilities: list[str] | None = None
-    dependencies: list[ResourceDependency] | None = None
-    required_permissions: list[str] | None = None
-    availability: Literal["available", "unavailable", "unknown"] = "unknown"
+
+class SkillResource(CatalogResource):
+    """Một skill trong Skillhub; không phụ thuộc và không thay thế tool."""

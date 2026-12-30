@@ -34,16 +34,14 @@ class DemoLLM:
             response = {
                 "name": "Trợ lý xuất doanh thu CRM",
                 "description": "Đọc doanh thu CRM theo kỳ và xuất dữ liệu thành file Excel.",
-                "category": "Reporting & Presentation",
                 "instructions": (
                     "Bạn hỗ trợ xuất dữ liệu doanh thu. Hỏi khoảng thời gian trước khi xử lý. "
                     "Gọi read_crm_revenue với kỳ đã nhận, sau đó gọi export_excel với các dòng dữ liệu. "
                     "Đơn vị tiền là {currency}. Không sửa dữ liệu CRM hoặc tự bịa số liệu. "
                     "Nếu đọc thất bại thì thông báo lỗi và không tuyên bố đã xuất file."
                 ),
-                "provider": provider, "model": model, "model_parameters": {},
-                "model_selection_reason": "Lựa chọn theo model_catalog trong demo giả lập; chưa đánh giá model thực tế.",
-                "tools": context["selected_resources"]["tools"], "skills": None,
+                "provider": provider, "model": model,
+                "tools": [item["name"] for item in context["selected_resources"]["tools"]], "skills": None,
                 "conversation_starters": ["Tôi muốn xuất doanh thu CRM ra Excel."],
                 "agent_input": {"key": "report_request", "description": "Khoảng thời gian cần lấy doanh thu."},
                 "agent_output": {"key": "excel_file", "description": "File Excel và đường dẫn tải file nếu xuất thành công."},
@@ -58,7 +56,6 @@ class DemoLLM:
                     {"task_id": "export", "status": "covered", "tool_names": ["export_excel"],
                      "reason": "Tool mẫu công bố report.export.xlsx."},
                 ],
-                "uncovered_task_ids": [],
             }
         else:
             crm = context["message"] if context.get("previous_assistant_message") else None

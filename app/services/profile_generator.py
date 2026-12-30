@@ -1,25 +1,44 @@
-"""Sinh profile bằng LLM; tập tài nguyên và metadata do server quyết định."""
+"""Sinh profile bằng LLM; tập tài nguyên và cặp model mặc định do server quyết định."""
 
 import asyncio
 import json
-import re
 from pathlib import Path
 
 from pydantic import ValidationError
 
 from app.clients.llm import ChatMessage, LLMClient, LLMError, LLMResponseError, create_llm_client
 from app.config import Settings
-from app.schemas.profile import AgentProfile, SkillReference, ToolReference
+from app.schemas.profile import PLACEHOLDER_PATTERN, AgentProfile, AgentVariable
 from app.schemas.requirements import ParsedRequirements
 from app.schemas.responses import CreationFeedback
 from app.schemas.selection import SelectionResult
-from app.services.structured_output import load_json_object
-from app.trace import trace_event
 from app.services.builder_model_catalog import BuilderModelCatalog
+from app.services.structured_output import load_json_object
+from app.services.intent_checks import check_instructions
+from app.trace import trace_event
 
 
 class ProfileGenerationError(LLMError):
     """Không sinh được profile hợp lệ; không phải kết luận thiếu năng lực."""
+
+
+def normalize_placeholders(instructions: str, variables: dict[str, AgentVariable]) -> tuple[str, int]:
+    """Giữ {bien} khi biến có giá trị; còn lại (runtime input, biến null, tên lạ) bỏ ngoặc.
+
+    Placeholder chưa có giá trị không thể thay khi xuất Builder; bỏ ngoặc giữ
+    nguyên ý nghĩa câu chữ thay vì bắt LLM sửa lại cả profile.
+    """
+    unwrapped = 0
+
+    def replace(match) -> str:
+        nonlocal unwrapped
+        variable = variables.get(match.group(1))
+        if variable is not None and variable.value is not None:
+            return match.group(0)
+        unwrapped += 1
+        return match.group(1)
+
+    return PLACEHOLDER_PATTERN.sub(replace, instructions), unwrapped
 
 
 class ProfileGenerator:
@@ -38,29 +57,22 @@ class ProfileGenerator:
 
     async def generate(
         self, message: str, requirements: ParsedRequirements,
-        result: SelectionResult, feedback: CreationFeedback,
+        result: SelectionResult, feedback: CreationFeedback, *, catalog_names: set[str] | None = None,
     ) -> AgentProfile:
         # Snapshot độc lập cho toàn bộ các lượt sửa, không sửa dữ liệu đầu vào.
         requirements = ParsedRequirements.model_validate(requirements.model_dump(), strict=True)
         result = SelectionResult.model_validate(result.model_dump(), strict=True)
         feedback = CreationFeedback.model_validate(feedback.model_dump(), strict=True)
-        if self.settings.builder_skills_mode == "none" and result.skills:
+        native_skills = self.settings.builder_skills_mode == "native"
+        if not native_skills and result.skills:
             raise ProfileGenerationError("Không được dùng skill khi Builder đang ở chế độ skills=none.")
-        tools = [ToolReference.model_validate(item.model_dump(include=set(ToolReference.model_fields)))
-                 for item in result.tools]
-        skills = [SkillReference.model_validate(item.model_dump(include=set(SkillReference.model_fields)))
-                  for item in result.skills]
         payload = json.dumps({
             "message": message,
             "requirements": requirements.model_dump(mode="json"),
             "selected_resources": {
-                "tools": [item.model_dump(mode="json") for item in tools],
-                "skills": [item.model_dump(mode="json") for item in skills]
-                if self.settings.builder_skills_mode == "native" else None,
-            },
-            "resource_metadata": {
-                "tools": [item.model_dump(mode="json") for item in result.tools],
-                "skills": [item.model_dump(mode="json") for item in result.skills],
+                "tools": [item.model_dump(mode="json", exclude_none=True) for item in result.tools],
+                "skills": [item.model_dump(mode="json", exclude_none=True) for item in result.skills]
+                if native_skills else None,
             },
             "task_coverage": result.selection.model_dump(mode="json")["task_coverage"],
             "creation_feedback": feedback.model_dump(mode="json"),
@@ -80,17 +92,18 @@ class ProfileGenerator:
                     if not isinstance(content, str):
                         raise LLMResponseError("LLM client phải trả nội dung văn bản.")
                     try:
-                        profile = AgentProfile.model_validate(
-                            load_json_object(content), strict=True, extra="forbid"
-                        )
+                        data = load_json_object(content)
+                        if self.settings.builder_model_mode == "default":
+                            # Chế độ default chỉ có một cặp hợp lệ: server tự gắn, không bắt LLM sửa.
+                            data["provider"], data["model"] = self.model_catalog.resolve_default(self.settings)
+                        profile = AgentProfile.model_validate(data, strict=True, extra="forbid")
                         self.model_catalog.validate_choice(
                             profile.provider, profile.model,
                             mode=self.settings.builder_model_mode, settings=self.settings,
                         )
-                        return self._verify(
-                            profile, tools, skills, requirements, result, feedback,
-                            self.settings.builder_skills_mode,
-                        )
+                        if feedback.can_build and catalog_names:
+                            check_instructions(profile.instructions, [t.name for t in result.tools], catalog_names)
+                        return self._verify(profile, requirements, result, feedback, self.settings.builder_skills_mode)
                     except (ValueError, RecursionError) as exc:
                         trace_event("llm.output_rejected", attempt=attempt + 1, error=type(exc).__name__)
                         if attempt == self.settings.profile_max_repairs:
@@ -112,17 +125,30 @@ class ProfileGenerator:
         raise AssertionError("Unreachable profile generator state")
 
     @staticmethod
-    def _verify(profile, tools, skills, requirements, result, feedback, skills_mode="none") -> AgentProfile:
-        for actual, expected in ((profile.tools, tools), (profile.skills or [], skills)):
-            keys = [(item.source, item.name) for item in actual]
-            if len(keys) != len(set(keys)) or set(keys) != {(item.source, item.name) for item in expected}:
-                raise ValueError("Danh sách tool/skill phải khớp chính xác tập tài nguyên server đã chọn.")
-        for name in re.findall(r"(?<!\{)\{([A-Za-z_][A-Za-z0-9_]*)\}(?!\})", profile.instructions):
-            if name not in profile.variables or profile.variables[name].value is None:
-                raise ValueError("Placeholder phải tham chiếu biến đã khai báo và có giá trị.")
-        # Không tin description/version/binding do model tự sinh.
-        profile.tools = [item.model_copy(deep=True) for item in tools]
-        profile.skills = [item.model_copy(deep=True) for item in skills] if skills_mode == "native" else None
+    def _verify(profile, requirements, result, feedback, skills_mode="none") -> AgentProfile:
+        expected_tools = [item.name for item in result.tools]
+        expected_skills = [item.name for item in result.skills]
+        checks = [("tools", profile.tools, expected_tools)]
+        if skills_mode == "native":
+            checks.append(("skills", profile.skills or [], expected_skills))
+        for field, actual, expected in checks:
+            if len(actual) != len(set(actual)) or set(actual) != set(expected):
+                if feedback.status == "unsupported":
+                    # Catalog đã xác nhận thiếu năng lực. Giữ kết luận và bỏ chỉ dẫn
+                    # mâu thuẫn trong bản dự thảo, không cấp tài nguyên do model tự thêm.
+                    profile.instructions = "Chỉ xem trước. Cần điều chỉnh yêu cầu trước khi tạo agent."
+                    profile.conversation_starters = []
+                    trace_event("profile.draft_resources_discarded", field=field)
+                    continue
+                raise ValueError(
+                    f"{field} phải là đúng danh sách tên server đã chọn, không thêm/bớt/trùng: {expected}."
+                )
+        # Thứ tự và tập tài nguyên luôn lấy theo server.
+        profile.tools = expected_tools
+        profile.skills = expected_skills if skills_mode == "native" else None
+        profile.instructions, unwrapped = normalize_placeholders(profile.instructions, profile.variables)
+        if unwrapped:
+            trace_event("profile.placeholder_unwrapped", count=unwrapped)
         if not feedback.can_build:
             profile.description = "Bản dự thảo, chưa đủ điều kiện tạo agent. " + profile.description
             profile.instructions = (

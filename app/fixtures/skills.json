@@ -1,407 +1,162 @@
 [
   {
-    "source": "skillhub",
     "name": "monthly_revenue_analysis",
-    "description": "SKILL MẪU: quy trình tổng hợp, kiểm tra và trình bày doanh thu theo tháng; cần tool đọc CRM.",
+    "description": "SKILL MẪU: quy trình tổng hợp, kiểm tra và trình bày doanh thu theo tháng.",
     "capabilities": [
       "revenue.monthly.aggregate"
     ],
-    "dependencies": [
-      {
-        "source": "tool_market",
-        "name": "read_crm_revenue",
-        "required": true
-      }
-    ],
-    "required_permissions": [],
     "availability": "available"
   },
   {
-    "source": "skillhub",
     "name": "email_report_delivery",
-    "description": "SKILL MẪU: hướng dẫn soạn và gửi nội dung báo cáo qua email; cần tool gửi email.",
+    "description": "SKILL MẪU: hướng dẫn soạn và gửi nội dung báo cáo qua email.",
     "capabilities": [
       "report.email.deliver"
     ],
-    "dependencies": [
-      {
-        "source": "tool_market",
-        "name": "send_email",
-        "required": true
-      }
-    ],
-    "required_permissions": [],
     "availability": "available"
   },
   {
-    "source": "skillhub",
     "name": "customer_segmentation",
     "description": "SKILL MẪU: Phân nhóm khách hàng theo tiêu chí được cung cấp và giải thích từng nhóm từ dữ liệu CRM.",
     "capabilities": [
       "customer.segment"
     ],
-    "dependencies": [
-      {
-        "source": "tool_market",
-        "name": "read_crm_customers",
-        "required": true
-      }
-    ],
-    "required_permissions": [],
     "availability": "available"
   },
   {
-    "source": "skillhub",
     "name": "sales_pipeline_analysis",
     "description": "SKILL MẪU: Phân tích phễu cơ hội bán hàng, tỷ trọng từng giai đoạn và giá trị dự kiến; không tự thay đổi cơ hội.",
     "capabilities": [
       "sales.pipeline.analyze"
     ],
-    "dependencies": [
-      {
-        "source": "tool_market",
-        "name": "read_crm_opportunities",
-        "required": true
-      },
-      {
-        "source": "tool_market",
-        "name": "calculate_statistics",
-        "required": true
-      }
-    ],
-    "required_permissions": [],
     "availability": "available"
   },
   {
-    "source": "skillhub",
     "name": "crm_activity_summary",
     "description": "SKILL MẪU: Tổng hợp hoạt động chăm sóc khách hàng theo thời gian, nêu những việc chưa có dữ liệu.",
     "capabilities": [
       "crm.activities.summarize"
     ],
-    "dependencies": [
-      {
-        "source": "tool_market",
-        "name": "read_crm_activities",
-        "required": true
-      }
-    ],
-    "required_permissions": [],
     "availability": "available"
   },
   {
-    "source": "skillhub",
     "name": "transaction_spending_analysis",
     "description": "SKILL MẪU: Phân loại thu chi, tổng hợp dòng tiền và giải thích giao dịch theo quy tắc được cung cấp; không chuyển tiền.",
     "capabilities": [
       "bank.transactions.analyze"
     ],
-    "dependencies": [
-      {
-        "source": "tool_market",
-        "name": "read_bank_transactions",
-        "required": true
-      },
-      {
-        "source": "tool_market",
-        "name": "calculate_statistics",
-        "required": true
-      }
-    ],
-    "required_permissions": [],
     "availability": "available"
   },
   {
-    "source": "skillhub",
     "name": "balance_summary",
     "description": "SKILL MẪU: Tổng hợp số dư theo tài khoản và từng loại tiền; không cộng gộp các loại tiền nếu chưa có quy tắc quy đổi.",
     "capabilities": [
       "bank.balances.summarize"
     ],
-    "dependencies": [
-      {
-        "source": "tool_market",
-        "name": "read_bank_balances",
-        "required": true
-      }
-    ],
-    "required_permissions": [],
     "availability": "available"
   },
   {
-    "source": "skillhub",
     "name": "loan_portfolio_review",
     "description": "SKILL MẪU: Tóm tắt danh mục vay, dư nợ và phần quá hạn; không tự phê duyệt tín dụng hoặc đưa ra quyết định giải ngân.",
     "capabilities": [
       "loan.portfolio.review"
     ],
-    "dependencies": [
-      {
-        "source": "tool_market",
-        "name": "read_loan_contracts",
-        "required": true
-      },
-      {
-        "source": "tool_market",
-        "name": "read_overdue_loans",
-        "required": true
-      }
-    ],
-    "required_permissions": [],
     "availability": "available"
   },
   {
-    "source": "skillhub",
     "name": "repayment_reminder",
-    "description": "SKILL MẪU: Xác định kỳ trả nợ sắp đến hạn và chuẩn bị email nhắc theo lịch trả nợ, nhận địa chỉ gửi lúc chạy.",
+    "description": "SKILL MẪU: Xác định kỳ trả nợ sắp đến hạn và soạn nội dung email nhắc theo lịch trả nợ; việc gửi email cần tool riêng.",
     "capabilities": [
       "loan.repayment.remind"
     ],
-    "dependencies": [
-      {
-        "source": "tool_market",
-        "name": "read_repayment_schedule",
-        "required": true
-      },
-      {
-        "source": "skillhub",
-        "name": "email_report_delivery",
-        "required": true
-      }
-    ],
-    "required_permissions": [],
     "availability": "available"
   },
   {
-    "source": "skillhub",
     "name": "overdue_loan_summary",
     "description": "SKILL MẪU: Tổng hợp khoản quá hạn theo nhóm số ngày và số tiền, không thực hiện thu nợ tự động.",
     "capabilities": [
       "loan.overdue.summarize"
     ],
-    "dependencies": [
-      {
-        "source": "tool_market",
-        "name": "read_overdue_loans",
-        "required": true
-      },
-      {
-        "source": "tool_market",
-        "name": "calculate_statistics",
-        "required": true
-      }
-    ],
-    "required_permissions": [],
     "availability": "available"
   },
   {
-    "source": "skillhub",
     "name": "csv_data_quality",
     "description": "SKILL MẪU: Kiểm tra CSV theo tiêu chí đầu vào, thống kê trường thiếu và bản ghi trùng; không tự sửa dữ liệu gốc.",
     "capabilities": [
       "data.csv.quality.check"
     ],
-    "dependencies": [
-      {
-        "source": "tool_market",
-        "name": "read_csv",
-        "required": true
-      },
-      {
-        "source": "tool_market",
-        "name": "calculate_statistics",
-        "required": true
-      }
-    ],
-    "required_permissions": [],
     "availability": "available"
   },
   {
-    "source": "skillhub",
     "name": "excel_data_analysis",
     "description": "SKILL MẪU: Đọc bảng Excel, tính thống kê và tạo biểu đồ từ dữ liệu có sẵn; không bao gồm xuất file Excel mới.",
     "capabilities": [
       "data.xlsx.analyze"
     ],
-    "dependencies": [
-      {
-        "source": "tool_market",
-        "name": "read_excel",
-        "required": true
-      },
-      {
-        "source": "tool_market",
-        "name": "calculate_statistics",
-        "required": true
-      },
-      {
-        "source": "tool_market",
-        "name": "create_chart",
-        "required": true
-      }
-    ],
-    "required_permissions": [],
     "availability": "available"
   },
   {
-    "source": "skillhub",
     "name": "pdf_document_summary",
     "description": "SKILL MẪU: Tóm tắt PDF có lớp text theo nội dung trích xuất, nêu rõ trang hoặc đoạn thiếu dữ liệu.",
     "capabilities": [
       "document.pdf.summarize"
     ],
-    "dependencies": [
-      {
-        "source": "tool_market",
-        "name": "read_pdf_text",
-        "required": true
-      }
-    ],
-    "required_permissions": [],
     "availability": "available"
   },
   {
-    "source": "skillhub",
     "name": "contract_information_extraction",
     "description": "SKILL MẪU: Trích xuất các trường hợp đồng từ DOCX theo danh sách trường yêu cầu; không tự điền trường không tìm thấy.",
     "capabilities": [
       "document.contract.extract"
     ],
-    "dependencies": [
-      {
-        "source": "tool_market",
-        "name": "read_docx_text",
-        "required": true
-      }
-    ],
-    "required_permissions": [],
     "availability": "available"
   },
   {
-    "source": "skillhub",
     "name": "document_question_answering",
     "description": "SKILL MẪU: Tìm tài liệu liên quan, đọc nội dung và trả lời có tham chiếu nguồn; báo thiếu căn cứ khi tài liệu không đủ.",
     "capabilities": [
       "knowledge.question.answer"
     ],
-    "dependencies": [
-      {
-        "source": "tool_market",
-        "name": "search_documents",
-        "required": true
-      },
-      {
-        "source": "tool_market",
-        "name": "read_document_content",
-        "required": true
-      }
-    ],
-    "required_permissions": [],
     "availability": "available"
   },
   {
-    "source": "skillhub",
     "name": "web_research_summary",
     "description": "SKILL MẪU: Tìm kiếm web, đọc các trang phù hợp và tổng hợp thông tin kèm URL nguồn.",
     "capabilities": [
       "web.research.summarize"
     ],
-    "dependencies": [
-      {
-        "source": "tool_market",
-        "name": "search_web",
-        "required": true
-      },
-      {
-        "source": "tool_market",
-        "name": "fetch_web_page",
-        "required": true
-      }
-    ],
-    "required_permissions": [],
     "availability": "available"
   },
   {
-    "source": "skillhub",
     "name": "exchange_rate_comparison",
     "description": "SKILL MẪU: So sánh tỷ giá tham chiếu theo ngày hoặc cặp tiền được yêu cầu, giữ rõ nguồn và đơn vị.",
     "capabilities": [
       "fx.rates.compare"
     ],
-    "dependencies": [
-      {
-        "source": "tool_market",
-        "name": "read_exchange_rates",
-        "required": true
-      }
-    ],
-    "required_permissions": [],
     "availability": "available"
   },
   {
-    "source": "skillhub",
     "name": "meeting_scheduling",
     "description": "SKILL MẪU: Kiểm tra thông tin tiêu đề, thời gian và người tham dự rồi tạo lịch; hỏi bổ sung thông tin còn thiếu.",
     "capabilities": [
       "calendar.meeting.schedule"
     ],
-    "dependencies": [
-      {
-        "source": "tool_market",
-        "name": "create_calendar_event",
-        "required": true
-      }
-    ],
-    "required_permissions": [],
     "availability": "available"
   },
   {
-    "source": "skillhub",
     "name": "support_ticket_triage",
     "description": "SKILL MẪU: Đọc và phân loại phiếu hỗ trợ theo tiêu chí được cung cấp; có thể tạo phiếu mới khi được yêu cầu.",
     "capabilities": [
       "support.ticket.triage"
     ],
-    "dependencies": [
-      {
-        "source": "tool_market",
-        "name": "read_support_tickets",
-        "required": true
-      },
-      {
-        "source": "tool_market",
-        "name": "create_support_ticket",
-        "required": true
-      }
-    ],
-    "required_permissions": [],
     "availability": "available"
   },
   {
-    "source": "skillhub",
     "name": "monthly_management_report",
-    "description": "SKILL MẪU: Lập báo cáo quản trị doanh thu tháng kèm biểu đồ và PDF, kế thừa quy trình phân tích doanh thu.",
+    "description": "SKILL MẪU: Quy trình lập báo cáo quản trị doanh thu tháng (nội dung, biểu đồ, cấu trúc PDF); không tự xuất file.",
     "capabilities": [
       "report.management.prepare"
     ],
-    "dependencies": [
-      {
-        "source": "skillhub",
-        "name": "monthly_revenue_analysis",
-        "required": true
-      },
-      {
-        "source": "tool_market",
-        "name": "create_chart",
-        "required": true
-      },
-      {
-        "source": "tool_market",
-        "name": "export_pdf",
-        "required": true
-      }
-    ],
-    "required_permissions": [],
     "availability": "available"
   }
 ]

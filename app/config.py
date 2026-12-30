@@ -43,6 +43,7 @@ class Settings:
     parser_timeout_seconds: float = 120.0
     llm_max_retries: int = 1
     parser_max_repairs: int = 2
+    parser_max_input_chars: int = 120_000
     selector_timeout_seconds: float = 120.0
     selector_max_repairs: int = 2
     selector_max_input_chars: int = 120_000
@@ -79,6 +80,8 @@ class Settings:
             raise ValueError("Số lần retry kết nối phải trong khoảng 0 đến 3.")
         if not 0 <= self.parser_max_repairs <= 3:
             raise ValueError("Số vòng sửa JSON phải trong khoảng 0 đến 3.")
+        if not 1000 <= self.parser_max_input_chars <= 1_000_000:
+            raise ValueError("Giới hạn ký tự đầu vào parser phải từ 1000 đến 1000000.")
         if not 0 <= self.selector_max_repairs <= 3:
             raise ValueError("Số vòng sửa lựa chọn phải trong khoảng 0 đến 3.")
         if not 1000 <= self.selector_max_input_chars <= 1_000_000:
@@ -112,6 +115,7 @@ class Settings:
             parser_timeout_seconds=float(os.getenv("PTA_PARSER_TIMEOUT_SECONDS", "120")),
             llm_max_retries=int(os.getenv("PTA_LLM_MAX_RETRIES", "1")),
             parser_max_repairs=int(os.getenv("PTA_PARSER_MAX_REPAIRS", "2")),
+            parser_max_input_chars=int(os.getenv("PTA_PARSER_MAX_INPUT_CHARS", "120000")),
             selector_timeout_seconds=float(os.getenv("PTA_SELECTOR_TIMEOUT_SECONDS", "120")),
             selector_max_repairs=int(os.getenv("PTA_SELECTOR_MAX_REPAIRS", "2")),
             selector_max_input_chars=int(os.getenv("PTA_SELECTOR_MAX_INPUT_CHARS", "120000")),

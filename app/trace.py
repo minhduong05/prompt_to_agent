@@ -15,11 +15,14 @@ class RequestTrace:
     llm_attempts: int = 0
 
 
+# asyncio.to_thread sao chép context. Cùng đối tượng trace đếm các lần gọi LLM
+# trong một request mà không chia sẻ bộ đếm với request chạy đồng thời.
 current_trace: ContextVar[RequestTrace | None] = ContextVar("request_trace", default=None)
 current_stage: ContextVar[str] = ContextVar("pipeline_stage", default="request")
 
 
 def trace_event(event: str, **details: object) -> None:
+    """Chỉ truyền metadata chẩn đoán. Không đưa prompt, dữ liệu phản hồi hay khóa vào details."""
     trace = current_trace.get()
     fields = " ".join(f"{key}={value!r}" for key, value in details.items())
     logger.info("trace=%s stage=%s %s %s",

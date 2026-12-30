@@ -31,6 +31,11 @@ class TaskCoverage(BaseModel):
     status: Literal["covered", "uncovered", "unknown"]
     tool_names: list[str] = Field(default_factory=list)
     skill_names: list[str] = Field(default_factory=list)
+    capability_matches: dict[str, str] = Field(default_factory=dict, description=(
+        "Chỉ dùng cho dòng covered khi nhãn năng lực của nhiệm vụ khác chữ với nhãn "
+        "tài nguyên công bố nhưng cùng nghĩa: {nhãn của nhiệm vụ: nhãn capability "
+        "mà tài nguyên đã chọn công bố}. Nhãn trùng khớp chính xác thì không cần khai báo."
+    ))
     reason: str = Field(min_length=1)
 
 
@@ -42,19 +47,20 @@ class ResourceSelection(BaseModel):
     selected_tools: list[str]
     selected_skills: list[str]
     task_coverage: list[TaskCoverage]
-    uncovered_task_ids: list[str]
+
+    @property
+    def uncovered_task_ids(self) -> list[str]:
+        """Suy ra từ task_coverage; không bắt LLM lặp lại danh sách này."""
+        return [row.task_id for row in self.task_coverage if row.status == "uncovered"]
 
     @model_validator(mode="after")
     def consistent_lists(self) -> "ResourceSelection":
-        for names in (self.selected_tools, self.selected_skills, self.uncovered_task_ids):
+        for names in (self.selected_tools, self.selected_skills):
             if any(not name.strip() for name in names) or len(names) != len(set(names)):
-                raise ValueError("Danh sách tên/ID không được rỗng tên hoặc có phần tử trùng.")
+                raise ValueError("Danh sách tên không được rỗng tên hoặc có phần tử trùng.")
         ids = [item.task_id for item in self.task_coverage]
         if len(ids) != len(set(ids)):
             raise ValueError("Mỗi nhiệm vụ chỉ được có một dòng task_coverage.")
-        uncovered = {item.task_id for item in self.task_coverage if item.status == "uncovered"}
-        if set(self.uncovered_task_ids) != uncovered:
-            raise ValueError("uncovered_task_ids phải khớp các nhiệm vụ có status=uncovered.")
         for coverage in self.task_coverage:
             if not set(coverage.tool_names) <= set(self.selected_tools):
                 raise ValueError("Task tham chiếu tool chưa được chọn.")
@@ -63,16 +69,9 @@ class ResourceSelection(BaseModel):
         return self
 
 
-class SelectionIssue(BaseModel):
-    task_id: str
-    code: Literal["METADATA_UNKNOWN", "COVERAGE_UNVERIFIED"]
-    message: str
-
-
 class SelectionResult(BaseModel):
     """Lựa chọn sau kiểm tra code, kèm tài nguyên thật lấy từ snapshot."""
 
     selection: ResourceSelection
     tools: list[ToolResource]
     skills: list[SkillResource]
-    verification_issues: list[SelectionIssue] = Field(default_factory=list)

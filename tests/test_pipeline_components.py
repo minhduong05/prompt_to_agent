@@ -29,7 +29,6 @@ class PipelineComponentsTests(unittest.IsolatedAsyncioTestCase):
                 return json.dumps({
                     "selected_tools": ["read_crm_revenue"], "selected_skills": [],
                     "task_coverage": [{"task_id": "read", "status": "covered", "tool_names": ["read_crm_revenue"], "reason": "Tool mẫu công bố năng lực đọc doanh thu."}],
-                    "uncovered_task_ids": [],
                 })
 
         request = ConversationTurnRequest(conversation_id="chat", message="  Tạo agent đọc doanh thu CRM  ")
@@ -41,7 +40,7 @@ class PipelineComponentsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(json.loads(client.calls[0][1].content)["message"], request.message)
         selector_input = json.loads(client.calls[1][1].content)
         self.assertEqual(selector_input["requirements"], requirements.model_dump(mode="json"))
-        self.assertEqual(selector_input["catalog"], catalog.model_dump(mode="json"))
+        self.assertEqual(selector_input["catalog"], catalog.model_dump(mode="json", exclude_none=True))
         self.assertEqual(result.tools[0].name, "read_crm_revenue")
         # Coverage của tài nguyên không xóa câu hỏi cấu hình; chưa đủ để can_build.
         self.assertEqual(requirements.missing_information[0].field, "crm_system")

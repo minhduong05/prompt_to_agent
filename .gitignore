@@ -44,6 +44,15 @@ logs/
 # Generated local demo payloads and responses
 /artifacts/
 /.conversation-data/
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+*.db
+*.db-*
+*.pem
+*.key
+node_modules/
 
 # Editor and operating system files
 .idea/

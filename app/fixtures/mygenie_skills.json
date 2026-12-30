@@ -1,90 +1,82 @@
 [
   {
-    "source": "skillhub",
     "name": "email-usage",
-    "description": "Dùng skill này khi người dùng muốn gửi email, trả lời thư, soạn hoặc lưu nháp, hoặc giao việc/phân công qua email. Cần tải skill này trước khi gọi mail_send.",
+    "description": "Dùng skill này khi người dùng muốn gửi email, trả lời thư, soạn hoặc lưu nháp, hoặc giao việc/phân công qua email.",
     "version": "v20261203.112519",
-    "capabilities": ["email.workflow.guide", "email.send", "email.draft"],
-    "dependencies": [
-      {"source": "tool_market", "name": "email", "required": true}
+    "capabilities": [
+      "email.workflow.guide",
+      "email.send",
+      "email.draft"
     ],
-    "required_permissions": [],
     "availability": "available"
   },
   {
-    "source": "skillhub",
     "name": "genie-task",
-    "description": "Skill hỗ trợ quản lý và giao việc cho cán bộ VietinBank bằng cách phân tích yêu cầu và điều phối dùng các công cụ tra cứu nhân sự/đơn vị, tạo việc, xem danh sách, báo cáo, sửa đổi và đánh giá công việc.",
+    "description": "Skill hỗ trợ quản lý và giao việc cho cán bộ VietinBank bằng cách phân tích yêu cầu và điều phối quy trình tra cứu nhân sự/đơn vị, tạo việc, xem danh sách, báo cáo, sửa đổi và đánh giá công việc.",
     "version": "v20261121.135806",
-    "capabilities": ["task.management.workflow", "task.create", "task.report"],
-    "dependencies": [
-      {"source": "tool_market", "name": "task_tools", "required": true}
+    "capabilities": [
+      "task.management.workflow",
+      "task.create",
+      "task.report"
     ],
-    "required_permissions": [],
     "availability": "available"
   },
   {
-    "source": "skillhub",
     "name": "create-readme",
     "description": "Create a README.md file for the project.",
     "version": "v20261105.022326",
-    "capabilities": ["docs.readme.create"],
-    "dependencies": [],
-    "required_permissions": [],
+    "capabilities": [
+      "docs.readme.create"
+    ],
     "availability": "available"
   },
   {
-    "source": "skillhub",
     "name": "writing-great-skills",
     "description": "Hướng dẫn thực hành để tự viết skill theo một quy trình nhất quán, giúp AI tạo ra kết quả dễ dự đoán hơn giữa các lần chạy.",
     "version": "v20261105.022942",
-    "capabilities": ["skill.authoring.guide"],
-    "dependencies": [],
-    "required_permissions": [],
+    "capabilities": [
+      "skill.authoring.guide"
+    ],
     "availability": "available"
   },
   {
-    "source": "skillhub",
     "name": "feature-forge",
     "description": "Dẫn dắt workshop thu thập và làm rõ yêu cầu theo cấu trúc để biến ý tưởng tính năng thành đặc tả có thể triển khai (user stories, EARS, PRD/spec, checklist).",
     "version": "v20261105.022751",
-    "capabilities": ["product.spec.authoring", "requirements.workshop"],
-    "dependencies": [],
-    "required_permissions": [],
+    "capabilities": [
+      "product.spec.authoring",
+      "requirements.workshop"
+    ],
     "availability": "available"
   },
   {
-    "source": "skillhub",
     "name": "analyze",
     "description": "Answer data questions from quick lookups to full analyses: single metrics, investigating trends/drops, comparing segments over time, or preparing formal data reports.",
     "version": "v20261105.023402",
-    "capabilities": ["data.analysis.workflow", "report.data.summary"],
-    "dependencies": [],
-    "required_permissions": [],
+    "capabilities": [
+      "data.analysis.workflow",
+      "report.data.summary"
+    ],
     "availability": "available"
   },
   {
-    "source": "skillhub",
     "name": "pandas-pro",
     "description": "Performs pandas DataFrame operations for data analysis, manipulation, and transformation (cleaning, aggregation, merging, time series, pivoting, groupby, performance optimization).",
     "version": "v1.1.0",
-    "capabilities": ["data.pandas.workflow", "data.pandas.process"],
-    "dependencies": [
-      {"source": "tool_market", "name": "sandbox", "required": true}
+    "capabilities": [
+      "data.pandas.workflow",
+      "data.pandas.process"
     ],
-    "required_permissions": [],
     "availability": "available"
   },
   {
-    "source": "skillhub",
     "name": "datanalysis-credit-risk",
     "description": "Credit risk data cleaning and variable screening pipeline for pre-loan modeling (missing value analysis, IV, PSI, Null Importance denoising, high-correlation variable removal).",
     "version": "1.0.0",
-    "capabilities": ["risk.credit.variable_screening", "risk.credit.data_cleaning"],
-    "dependencies": [
-      {"source": "tool_market", "name": "sandbox", "required": true}
+    "capabilities": [
+      "risk.credit.variable_screening",
+      "risk.credit.data_cleaning"
     ],
-    "required_permissions": [],
     "availability": "available"
   }
 ]

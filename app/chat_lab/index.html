@@ -3,60 +3,121 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Prompt-to-Agent · Chat Lab</title>
+  <title>Agent Studio · Prompt-to-Agent</title>
   <link rel="stylesheet" href="/chat-lab/assets/lab.css">
   <script defer src="/chat-lab/assets/lab.js"></script>
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand"><span class="mark" aria-hidden="true">✳</span><span>Prompt-to-Agent<span class="edition">Chat Lab</span></span></div>
-    <button class="new-chat" id="new-chat" type="button"><span aria-hidden="true">＋</span> Chat mới</button>
+  <header class="bar">
+    <div class="brand"><svg viewBox="0 0 38 38" width="34" height="34" aria-hidden="true"><rect width="38" height="38" fill="#5544d6" rx="11"/><path d="m7 23 12-7 12 7-12 7z" fill="#b6b1ff"/><path d="m7 16 12-7 12 7-12 7z" fill="white"/></svg>Agent Studio</div>
+    <nav aria-label="Không gian">
+      <button data-page="design" aria-current="page"><i data-i="spark"></i>Thiết kế</button>
+      <button data-page="library"><i data-i="grid"></i>Thư viện<span class="count" id="agent-count">0</span></button>
+      <button data-page="catalog"><i data-i="stack"></i>Tài nguyên</button>
+    </nav>
+    <span class="mode" id="mode">Đang kết nối…</span>
+    <a class="doc" href="/docs" target="_blank" rel="noopener" aria-label="Tài liệu API" title="Tài liệu API"><i data-i="book"></i></a>
   </header>
-  <main class="workspace">
-    <section class="conversation" aria-labelledby="chat-title">
-      <div class="panel-top">
-        <div><h1 id="chat-title">Hội thoại kiểm thử</h1><p>Mô phỏng nền tảng chatbot</p></div>
-        <span class="revision" id="revision">Chưa có lượt</span>
-      </div>
-      <div class="messages" id="messages" aria-live="polite" aria-relevant="additions">
-        <div class="intro" id="intro">
-          <span class="intro-icon" aria-hidden="true">✳</span>
-          <h2>Bạn muốn tạo agent nào?</h2>
-          <p>Nhập yêu cầu như khi chat. Nếu cần làm rõ, hãy trả lời trong cùng cuộc hội thoại.</p>
-          <div class="samples">
-            <button id="sample" class="sample" type="button"><span><strong>Yêu cầu mẫu · CRM → Excel</strong><span>Đọc doanh thu CRM theo kỳ và xuất Excel.</span></span><span aria-hidden="true">↗</span></button>
-            <button id="sample-qa" class="sample" type="button"><span><strong>Yêu cầu mẫu · Hỏi đáp (tools: [])</strong><span>Tạo trợ lý VietinBank hỏi đáp tiếng Việt có dấu.</span></span><span aria-hidden="true">↗</span></button>
+  <main>
+    <section id="design" class="studio">
+      <section class="chat">
+        <div class="row chat-title"><h1>Chat Lab</h1><span id="revision" class="tag">Phiên mới</span>
+          <button class="ghost end" id="new-chat"><i data-i="plus"></i>Chat mới</button>
+        </div>
+        <div id="messages" role="log" aria-live="polite">
+          <div id="intro">
+            <svg class="orbit" viewBox="0 0 252 112" aria-hidden="true">
+              <defs>
+                <linearGradient id="tile" x2="1" y2="1"><stop stop-color="#b4b0ff"/><stop offset="1" stop-color="#6250df"/></linearGradient>
+                <radialGradient id="shine"><stop stop-color="#d7d0ff"/><stop offset="1" stop-color="#eeebff" stop-opacity="0"/></radialGradient>
+              </defs>
+              <ellipse cx="126" cy="65" rx="122" ry="46" fill="url(#shine)"/>
+              <g stroke="#ccc6f7" fill="none" stroke-dasharray="3 4"><ellipse cx="126" cy="58" rx="96" ry="27" transform="rotate(-12 126 58)"/><ellipse cx="126" cy="58" rx="96" ry="27" transform="rotate(12 126 58)"/></g>
+              <g stroke-linejoin="round" stroke-width="2.4"><path d="M87 74l39-21 39 21-39 22z" fill="#d3ceff" stroke="#b5adf9"/><path d="M87 60l39-21 39 21-39 22z" fill="#9a8df5" stroke="#8272f1"/><path d="M87 46l39-22 39 22-39 22z" fill="url(#tile)" stroke="#6251df"/></g>
+              <path fill="white" d="M126 32q1 12 16 14-15 2-16 14-1-12-16-14 15-2 16-14"/>
+              <path fill="#6252e9" d="M185 10q1 10 11 11-10 1-11 11-1-10-11-11 10-1 11-11M60 60q1 7 8 8-7 1-8 8-1-7-8-8 7-1 8-8"/>
+              <circle cx="48" cy="33" r="4" fill="#9891f0"/><circle cx="202" cy="80" r="4" fill="#33bda3"/>
+            </svg>
+            <h2>Bạn muốn tạo agent nào?</h2>
+            <p>Mô tả công việc của agent hoặc bắt đầu từ một mẫu.</p>
+            <div class="samples">
+              <button id="sample" data-sample="crm"><i data-i="sheet" class="mint"></i><span><strong>CRM → Excel</strong><small>Xuất báo cáo doanh thu</small></span></button>
+              <button id="sample-qa" data-sample="qa"><i data-i="chat" class="purple"></i><span><strong>Trợ lý hỏi đáp</strong><small>Trả lời bằng tiếng Việt</small></span></button>
+              <button data-sample="mail"><i data-i="mail" class="blue"></i><span><strong>Gửi email</strong><small>Thông báo qua thư nội bộ</small></span></button>
+              <button data-sample="zalo"><i data-i="shield" class="amber"></i><span><strong>Kiểm tra giới hạn</strong><small>Yêu cầu gửi qua Zalo OA</small></span></button>
+            </div>
           </div>
         </div>
-      </div>
-      <form id="composer" class="composer">
-        <div class="compose-box">
-          <label class="sr-only" for="message">Tin nhắn</label>
-          <textarea id="message" rows="2" maxlength="12000" placeholder="Nhập yêu cầu hoặc câu trả lời…" required></textarea>
-          <button id="send" class="send" type="submit">Gửi <span aria-hidden="true">↑</span></button>
+        <form id="composer">
+          <textarea id="message" aria-label="Tin nhắn" rows="2" maxlength="12000" placeholder="Mô tả agent bạn muốn tạo…" required></textarea>
+          <div class="row"><span class="hint" id="activity">Enter để gửi · Shift + Enter để xuống dòng</span>
+            <button class="primary end" id="send" disabled>Gửi<i data-i="send"></i></button>
+          </div>
+        </form>
+        <p id="notice" class="note">Chỉ dùng dữ liệu mẫu trong môi trường thử nghiệm.</p>
+      </section>
+      <aside class="panel inspector">
+        <div class="row"><i class="purple" data-i="cube"></i><h2>Agent Builder</h2><span class="tag end" id="builder-mode">Cục bộ</span></div>
+        <div class="tabs" id="views">
+          <button data-view="preview" aria-pressed="true">Tổng quan</button>
+          <button data-view="payload">JSON</button>
+          <button data-view="request">Request</button>
+          <button data-view="response">Response</button>
         </div>
-        <div class="compose-footer"><span id="activity">Sẵn sàng</span><span>Enter để gửi · Shift + Enter để xuống dòng</span></div>
-      </form>
+        <div class="row turn"><select id="turn-picker" aria-label="Lượt hội thoại"></select><span class="end hint" id="metrics"></span></div>
+        <div class="content">
+          <div id="preview">
+            <div id="welcome">
+              <div class="eyebrow">Quy trình thử nghiệm</div>
+              <ol class="steps">
+                <li><b>01</b><div><strong>Mô tả yêu cầu</strong><p>Chọn một mẫu hoặc nhập tác vụ trong Chat Lab.</p></div></li>
+                <li><b>02</b><div><strong>Kiểm tra cấu hình</strong><p>Xem hướng dẫn, model và công cụ mà agent sẽ dùng.</p></div></li>
+                <li><b>03</b><div><strong>Tạo và chạy thử</strong><p>Lưu vào thư viện cục bộ rồi thử với dữ liệu mẫu.</p></div></li>
+              </ol>
+              <div class="catalog-box"><div class="row"><i data-i="stack"></i><strong>Catalog mẫu</strong><button class="text end" id="explore">Khám phá ↗</button></div>
+                <p id="catalog-count">Đang đọc danh sách tài nguyên…</p></div>
+            </div>
+            <div id="profile"></div>
+          </div>
+          <div id="raw" hidden>
+            <div class="row commands"><button class="ghost" id="copy-json">Copy JSON</button><button class="ghost" id="copy-curl">Copy curl</button></div>
+            <pre id="inspection"></pre>
+            <dl class="ids"><dt>Conversation ID</dt><dd id="conversation-id"></dd><dt>Trace ID</dt><dd id="trace-id"></dd></dl>
+          </div>
+        </div>
+        <div class="foot" id="build-area" hidden><button class="primary" id="create"><i data-i="plus"></i><span id="create-label">Tạo agent mẫu</span></button></div>
+      </aside>
     </section>
-    <aside class="inspector" aria-labelledby="inspector-title">
-      <div class="inspector-top">
-        <div class="inspector-symbol" aria-hidden="true">›_</div>
-        <div><h2 id="inspector-title">Theo dõi API</h2><p>POST /v1/agent-profiles</p></div>
+    <section id="library" class="collection" hidden>
+      <div class="row"><h1>Thư viện agent</h1><button class="primary end" id="to-chat"><i data-i="plus"></i>Thiết kế agent</button></div>
+      <p>Cấu hình được lưu trong Builder giả lập trên máy này, theo phiên trình duyệt.</p>
+      <div id="agents" class="cards"></div>
+    </section>
+    <section id="catalog" class="collection" hidden>
+      <h1>Tài nguyên mẫu</h1><p id="catalog-note">Catalog giả lập cho kiểm thử độc lập.</p>
+      <div class="filters row">
+        <div class="tabs"><button data-type="tools" aria-pressed="true">MCP Tools</button><button data-type="skills">Skillhub</button></div>
+        <input id="search" type="search" placeholder="Tìm theo tên hoặc năng lực…" aria-label="Tìm tài nguyên">
       </div>
-      <dl class="metadata">
-        <div><dt>Conversation ID</dt><dd id="conversation-id"></dd></div>
-        <div><dt>Trace ID</dt><dd id="trace-id">—</dd></div>
-      </dl>
-      <dl class="metrics"><div><dt>HTTP</dt><dd id="http">—</dd></div><div><dt>Thời gian</dt><dd id="elapsed">—</dd></div><div><dt>Lượt gọi LLM</dt><dd id="calls">—</dd></div></dl>
-      <div class="inspection-picker" aria-label="Nội dung JSON">
-        <button type="button" data-view="request" aria-pressed="true">Request</button>
-        <button type="button" data-view="response" aria-pressed="false">Response</button>
-        <button type="button" data-view="payload" aria-pressed="false">Builder JSON</button>
-        <button type="button" id="copy-curl" class="copy-curl" disabled>Copy curl</button>
-      </div>
-      <pre id="inspection" aria-label="Dữ liệu JSON">Gửi tin nhắn để xem request.</pre>
-      <div class="turns"><label for="turn-picker">Lượt gửi</label><select id="turn-picker" disabled><option>Chưa có request</option></select></div>
-    </aside>
+      <div id="resources" class="cards"></div>
+    </section>
   </main>
+  <dialog id="agent" aria-labelledby="dialog-title">
+    <div class="row"><i data-i="cube" class="purple"></i><h2 id="dialog-title">Agent mẫu</h2><span class="tag" id="version"></span><button class="ghost end" id="close" aria-label="Đóng">✕</button></div>
+    <div class="dialog-body">
+      <p class="hint">Môi trường giả lập · Không gọi LLM hoặc thực thi dịch vụ ngoài khi chạy thử.</p>
+      <div id="bindings" class="chips"></div>
+      <details id="settings"><summary>Chỉnh sửa cấu hình</summary>
+        <label>Tên agent<input id="name" maxlength="300"></label>
+        <label>Mô tả<textarea id="description" rows="2"></textarea></label>
+        <label>Hướng dẫn<textarea id="instructions" rows="6"></textarea></label>
+        <div class="row"><button class="danger" id="delete">Xóa agent</button><button class="primary end" id="save">Lưu thay đổi</button></div>
+      </details>
+      <label>Dữ liệu chạy thử<textarea id="trial" rows="2" maxlength="2000"></textarea></label>
+      <div class="row run-tools"><select id="fault" aria-label="Mô phỏng lỗi"></select><button id="run" class="primary end"><i data-i="play"></i>Chạy thử</button></div>
+      <div id="result" aria-live="polite"></div>
+    </div>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
 </body>
 </html>

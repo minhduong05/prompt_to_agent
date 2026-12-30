@@ -67,6 +67,16 @@ class ParserTests(unittest.IsolatedAsyncioTestCase):
         result = await RequirementParser(client=client).parse_turn("Xuất Excel")
         self.assertEqual(result.tasks[0].required_capabilities, ["report.export.xlsx", "crm.revenue.read"])
 
+    def test_external_capability_overrides_false_flag_but_text_tasks_stay_local(self):
+        for cap, external in (("communication.zalo_oa.send", True), ("mail.send", True),
+                              ("text.qa", False), ("text.summarize", False),
+                              ("revenue.monthly.aggregate", False)):
+            with self.subTest(cap=cap):
+                data = requirements_data()
+                data["tasks"][0].update(required_capabilities=[cap], requires_external_resources=False)
+                req = RequirementParser._parse_content(json.dumps(data))
+                self.assertEqual(req.tasks[0].requires_external_resources, external)
+
     async def test_valid_response_preserves_runtime_inputs_and_clarification(self):
         client = FakeClient(json.dumps(requirements_data()))
         result = await RequirementParser(client=client).parse_turn("Tạo agent báo cáo")
@@ -113,6 +123,43 @@ class ParserTests(unittest.IsolatedAsyncioTestCase):
         await RequirementParser(client=client).parse_turn("Demo")
         errors = json.loads(client.calls[1][-1].content.split("Lỗi: ", 1)[1])
         self.assertIn("unknown", errors[0]["message"])
+
+    async def test_history_budget_accounts_for_escaping_whole_turns_and_repairs(self):
+        req = RequirementParser._parse_content(json.dumps(requirements_data()))
+        history = tuple(
+            item for i in range(12)
+            for item in (ChatMessage("user", str(i) + '"' * 2000), ChatMessage("assistant", "CRM nào?"))
+        )
+        client = FakeClient("!" * 6000, req.model_dump_json())
+        parser = RequirementParser(client, Settings(parser_max_input_chars=30000))
+        await parser.parse_turn("dùng CRM A", req, "CRM nào?", history=history)
+        self.assertEqual(len(client.calls), 2)
+        for messages in client.calls:
+            self.assertLessEqual(sum(len(m.content) for m in messages), 30000)
+            payload = json.loads(messages[1].content)
+            self.assertTrue(payload["history_truncated"])
+            self.assertEqual(payload["previous_requirements"], req.model_dump())
+            self.assertEqual(payload["previous_assistant_message"], "CRM nào?")
+            self.assertEqual(payload["message"], "dùng CRM A")
+            kept = payload["history"]
+            self.assertTrue(kept)
+            self.assertEqual(len(kept) % 2, 0)
+            self.assertEqual([x["content"] for x in kept], [m.content for m in history[-len(kept):]])
+
+    async def test_current_request_is_never_silently_clipped(self):
+        client = FakeClient()
+        parser = RequirementParser(client, Settings(parser_max_input_chars=1000))
+        with self.assertRaises(RequirementParsingError):
+            await parser.parse_turn("a" * 12000)
+        self.assertFalse(client.calls)
+
+    async def test_oversized_repair_never_exceeds_input_limit(self):
+        client = FakeClient("!" * 80000, json.dumps(requirements_data()))
+        parser = RequirementParser(client, Settings(parser_max_input_chars=30000))
+        await parser.parse_turn("Đọc CRM")
+        self.assertEqual(len(client.calls), 2)
+        self.assertLessEqual(sum(len(m.content) for m in client.calls[1]), 30000)
+        self.assertIn("Đọc CRM", client.calls[1][1].content)
 
     async def test_repair_budget_is_bounded(self):
         client = FakeClient("bad", "bad", "bad")
@@ -198,6 +245,16 @@ class ClientTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(client, "_send", side_effect=[LLMConnectionError("retry", retryable=True), "{}"]), patch("app.clients.llm.asyncio.sleep"):
             self.assertEqual(await client.generate([ChatMessage("user", "Hello")]), "{}")
 
+    async def test_repeated_503_stops_at_retry_limit(self):
+        client = ChatCompletionsClient(replace(self.settings(), llm_max_retries=2))
+        error = HTTPError("http://localhost", 503, "unavailable", {}, io.BytesIO(b"unavailable"))
+        with patch("app.clients.llm.build_opener") as factory, patch("app.clients.llm.asyncio.sleep") as sleep:
+            factory.return_value.open.side_effect = error
+            with self.assertRaises(LLMConnectionError):
+                await client.generate([ChatMessage("user", "Hello")])
+            self.assertEqual(factory.return_value.open.call_count, 3)
+            self.assertEqual(sleep.await_count, 2)
+
     async def test_incomplete_or_malformed_provider_response(self):
         for data in [{"choices": [{"message": "invalid"}]},
                      {"choices": [{"message": {"content": "partial"}, "finish_reason": "length"}]},
@@ -226,6 +283,13 @@ class ConfigTests(unittest.TestCase):
         with patch.dict("os.environ", {"PTA_MAX_TOOLS": "0", "PTA_MAX_SKILLS": "25"}, clear=True):
             self.assertEqual(Settings.from_env().max_tools, 0)
             self.assertEqual(Settings.from_env().max_skills, 25)
+
+    def test_parser_budget_from_env(self):
+        with patch.dict("os.environ", {"PTA_PARSER_MAX_INPUT_CHARS": "75000"}, clear=True):
+            self.assertEqual(Settings.from_env().parser_max_input_chars, 75000)
+        for limit in (999, 1000001):
+            with self.assertRaises(ValueError):
+                Settings(parser_max_input_chars=limit)
 
     def test_environment_config(self):
         with patch.dict("os.environ", {"PTA_LLM_API_STYLE": "chat_completions", "PTA_LLM_MODEL": "my-model", "PTA_LLM_JSON_MODE": "true"}, clear=True):

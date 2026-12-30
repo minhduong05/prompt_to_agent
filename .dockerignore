@@ -1,0 +1,14 @@
+**
+!requirements.txt
+!main.py
+!app/
+!app/**
+**/__pycache__/
+**/*.pyc
+**/*.sqlite*
+**/*.db
+**/*.db-*
+**/*.pem
+**/*.key
+**/*.log
+**/.env*

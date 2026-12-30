@@ -9,7 +9,7 @@ from unittest.mock import patch
 from app.clients.mock_catalog import MockSkillhub, MockToolCatalog
 from app.config import Settings
 from app.schemas.builder import BuilderAgentPayload, NativeSkillsBuilderPayload
-from app.schemas.profile import AgentProfile, SkillReference
+from app.schemas.profile import AgentProfile
 from app.schemas.requests import ConversationTurnRequest
 from app.schemas.requirements import ParsedRequirements
 from app.schemas.responses import CreateProfileResponse, CreationFeedback
@@ -23,9 +23,8 @@ def profile(provider="MyOpenAI", model="gpt-4.1-mini"):
     return AgentProfile.model_validate({
         "name": "Báo cáo", "description": "Xuất báo cáo",
         "provider": provider, "model": model,
-        "model_selection_reason": "Đề xuất thử, chưa kiểm chứng deployment.",
         "instructions": "Đơn vị {currency}; nhận kỳ rồi xuất Excel.",
-        "tools": [{"name": "read_crm_revenue"}, {"name": "export_excel"}],
+        "tools": ["read_crm_revenue", "export_excel"],
         "skills": None,
         "agent_input": {"key": "input", "description": "Khoảng thời gian và bộ lọc"},
         "agent_output": {"key": "output", "description": "File Excel có đường dẫn tải"},
@@ -86,7 +85,7 @@ class BuilderPayloadTests(unittest.TestCase):
 
     def test_disabled_skills_cannot_be_exported_and_native_skills_stay_separate(self):
         data = profile()
-        data.skills = [SkillReference(name="monthly_revenue_analysis")]
+        data.skills = ["monthly_revenue_analysis"]
         feedback = CreationFeedback(can_build=True, user_message="OK")
         with self.assertRaises(BuilderPayloadError):
             build_builder_payload(data, requirements(), feedback, Settings())
@@ -185,12 +184,9 @@ class ClarificationTests(unittest.IsolatedAsyncioTestCase):
                     return json.dumps({
                         "name": "Trợ lý VietinBank",
                         "description": "Agent hỏi đáp",
-                        "category": "General",
                         "instructions": "Trả lời bằng tiếng Việt có dấu.",
                         "provider": "MyOpenAI",
                         "model": "gpt-4.1-mini",
-                        "model_parameters": {},
-                        "model_selection_reason": "Dùng cặp mặc định theo cấu hình default của Builder.",
                         "tools": [],
                         "skills": None,
                         "conversation_starters": ["Xin chào"],
@@ -209,7 +205,6 @@ class ClarificationTests(unittest.IsolatedAsyncioTestCase):
                             "skill_names": [],
                             "reason": "Nhiệm vụ hỏi đáp thuần LLM, không cần tool ngoài.",
                         }],
-                        "uncovered_task_ids": [],
                     }, ensure_ascii=False)
                 return json.dumps({
                     "goal": "Hỏi đáp bằng tiếng Việt có dấu",
@@ -262,17 +257,16 @@ class SkillModeTests(unittest.IsolatedAsyncioTestCase):
                 context = json.loads(messages[1].content)
                 if "selected_resources" in context:
                     response = json.loads(await super().generate(messages))
-                    response["skills"] = context["selected_resources"]["skills"]
+                    response["skills"] = [item["name"] for item in context["selected_resources"]["skills"]]
                     response["instructions"] = "Nhận dữ liệu và dùng quy trình được Builder gắn để tổng hợp."
                 elif "catalog" in context:
                     self.calls.append(list(messages))
                     if not context["catalog"]["skills"]:
                         raise AssertionError("Native mode phải đọc Skillhub")
                     response = {
-                        "selected_tools": ["read_crm_revenue"], "selected_skills": ["monthly_revenue_analysis"],
+                        "selected_tools": [], "selected_skills": ["monthly_revenue_analysis"],
                         "task_coverage": [{"task_id": "aggregate", "status": "covered",
-                                           "skill_names": ["monthly_revenue_analysis"], "reason": "Skill có phụ thuộc đọc CRM"}],
-                        "uncovered_task_ids": [],
+                                           "skill_names": ["monthly_revenue_analysis"], "reason": "Skill độc lập với tool"}],
                     }
                 else:
                     self.calls.append(list(messages))
@@ -290,7 +284,7 @@ class SkillModeTests(unittest.IsolatedAsyncioTestCase):
             conversation_id="chat", message="Tổng hợp doanh thu theo tháng",
         ))
         self.assertEqual(result.status, "ready")
-        self.assertEqual(result.profile.skills[0].name, "monthly_revenue_analysis")
+        self.assertEqual(result.profile.skills, ["monthly_revenue_analysis"])
         self.assertEqual(result.builder_payload.skills, ["monthly_revenue_analysis"])
         roundtrip = CreateProfileResponse.model_validate_json(result.model_dump_json())
         self.assertEqual(roundtrip.builder_payload.skills, ["monthly_revenue_analysis"])
@@ -310,7 +304,7 @@ class SkillModeTests(unittest.IsolatedAsyncioTestCase):
                         raise AssertionError("Không được dùng skill khi mode=none")
                     response = {"selected_tools": [], "selected_skills": [], "task_coverage": [{
                         "task_id": "aggregate", "status": "uncovered", "reason": "Không có tool tổng hợp theo tháng",
-                    }], "uncovered_task_ids": ["aggregate"]}
+                    }]}
                 else:
                     response = {"goal": "Tổng hợp tháng", "tasks": [{
                         "id": "aggregate", "description": "Tổng hợp tháng",
